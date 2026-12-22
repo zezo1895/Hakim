@@ -50,7 +50,9 @@ app.use(
       if (
         !origin ||
         allowedOrigins.length === 0 ||
-        allowedOrigins.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
+        allowedOrigins.includes(origin) ||
+        /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
+        /^https:\/\/hakim-[a-z0-9-]+-ziads-projects-f6c73ae6\.vercel\.app$/.test(origin)
       ) {
         return callback(null, true);
       }
