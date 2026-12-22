@@ -19,7 +19,8 @@ const pool = mysql.createPool({
   password:         process.env.DB_PASSWORD,
   database:         process.env.DB_NAME,
   waitForConnections: true,
-  connectionLimit:  10,
+  connectionLimit:  process.env.VERCEL ? 3 : 10,
+  connectTimeout:   10000,
   timezone:         "+00:00",
   ...sslConfig,
 });
@@ -158,18 +159,20 @@ async function runAutoMigrations(conn = null) {
   }
 }
 
-// Test connection on startup and run auto-migrations
-pool.getConnection()
-  .then(async (c) => { 
-    console.log("✅ MySQL connected");
-    const logs = await runAutoMigrations(c);
-    console.log("🛠️ Migrations complete:", logs);
-    c.release(); 
-  })
-  .catch((e) => { 
-    console.error("❌ MySQL connection failed:", e.message); 
-    process.exit(1); 
-  });
+// Test connection on startup and run auto-migrations only outside Vercel.
+// On Vercel, trigger POST /api/products/migrate-schema manually once (adminAuth).
+if (!process.env.VERCEL) {
+  pool.getConnection()
+    .then(async (c) => { 
+      console.log("✅ MySQL connected");
+      const logs = await runAutoMigrations(c);
+      console.log("🛠️ Migrations complete:", logs);
+      c.release(); 
+    })
+    .catch((e) => { 
+      console.error("❌ MySQL connection failed:", e.message); 
+    });
+}
 
 pool.runAutoMigrations = runAutoMigrations;
 

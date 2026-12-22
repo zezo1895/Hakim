@@ -6,7 +6,7 @@ const fsp = fs.promises;
 const crypto = require("crypto");
 
 const productModel = require("../models/productModel");
-const { generateShowcaseVideo } = require("../services/ffmpegVideoBuilder");
+// Lazy-loaded inside runRender() to avoid loading sharp/ffmpeg-static on Vercel cold starts
 const localOnly = require("../middlewares/localOnly");
 const adminAuth = require("../middlewares/adminAuth");
 
@@ -14,7 +14,8 @@ router.use(localOnly);
 
 const VIDEOS_DIR = path.join(__dirname, "../public/videos");
 
-if (!fs.existsSync(VIDEOS_DIR)) {
+// Skip mkdirSync on Vercel because src/ is read-only in Serverless
+if (!process.env.VERCEL && !fs.existsSync(VIDEOS_DIR)) {
   fs.mkdirSync(VIDEOS_DIR, { recursive: true });
 }
 
@@ -39,6 +40,7 @@ async function runRender(
   musicUrl
 ) {
   try {
+    const { generateShowcaseVideo } = require("../services/ffmpegVideoBuilder");
     const { finalPath, tmpDir } = await generateShowcaseVideo({
       jobId,
       products,
@@ -96,6 +98,11 @@ async function runRender(
 
 // مهم: adminAuth يسمح باستخدام ADMIN_SECRET من Railway
 router.post("/render", adminAuth, async (req, res) => {
+  if (process.env.VERCEL) {
+    return res.status(501).json({
+      error: "Video rendering is not supported on Vercel Serverless. Run locally.",
+    });
+  }
   try {
     const {
       order,

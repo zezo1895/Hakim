@@ -2,7 +2,7 @@ const router     = require("express").Router();
 const ctrl       = require("../controllers/productController");
 const lookupCtrl = require("../controllers/lookupController");
 const adminAuth  = require("../middlewares/adminAuth");
-const { upload } = require("../config/cloudinary");
+const { upload, imagekit } = require("../config/cloudinary");
 
 // ── Lookups (public read + admin write) ──────────────────
 router.get ("/types",              lookupCtrl.types.getAll);
@@ -40,13 +40,32 @@ router.get("/analytics",           adminAuth, ctrl.getAnalytics);
 router.post("/analytics/search",   ctrl.logSearch);
 router.post("/:id/view",           ctrl.incrementViews);
 
-router.get("/migrate-schema", async (req, res) => {
+// Direct ImageKit signed upload params (avoids Vercel 4.5MB request body limit)
+router.get("/imagekit-auth", adminAuth, (req, res) => {
+  try {
+    if (!process.env.IMAGEKIT_PUBLIC_KEY || !process.env.IMAGEKIT_PRIVATE_KEY || !process.env.IMAGEKIT_URL_ENDPOINT) {
+      return res.status(500).json({ error: "ImageKit is not configured on the server" });
+    }
+    const authParams = imagekit.getAuthenticationParameters();
+    res.json({
+      ...authParams,
+      publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
+      urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
+    });
+  } catch (err) {
+    console.error("ImageKit auth error:", err.message);
+    res.status(500).json({ error: "Failed to generate upload signature" });
+  }
+});
+
+router.post("/migrate-schema", adminAuth, async (req, res) => {
   try {
     const db = require("../config/db");
     const result = await db.runAutoMigrations();
     res.json({ success: true, result });
   } catch (err) {
-    res.status(500).json({ error: err.message, stack: err.stack });
+    console.error("Migration error:", err.message);
+    res.status(500).json({ error: "Migration failed" });
   }
 });
 

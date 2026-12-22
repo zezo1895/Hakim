@@ -1,6 +1,10 @@
 
 import React, { useState, useRef, useMemo } from "react";
 import { X, Upload, Save, XCircle, Loader2, GripVertical, Search } from "lucide-react";
+import { uploadFileToImageKit } from "../utils/uploadToImageKit";
+
+const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const ADMIN_AUTH_KEY = "hakim_admin_token";
 
 export default function BulkImageEditor({ products, onClose, onRefresh, apiFetch }) {
   const [removedImgIds, setRemovedImgIds] = useState([]);
@@ -77,40 +81,50 @@ export default function BulkImageEditor({ products, onClose, onRefresh, apiFetch
   const handleSave = async () => {
     setSaving(true);
     try {
-      const fd = new FormData();
-      
-      if (removedImgIds.length) {
-        fd.append("remove_image_ids", JSON.stringify(removedImgIds));
-      }
+      const token = localStorage.getItem(ADMIN_AUTH_KEY);
+      const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
       const orders = {}; // { pid: ["uuid1", "file:0", "uuid2"] }
-      
-      Object.keys(productImages).forEach(pid => {
+      const uploadedImagesMap = {}; // { pid: [{ url, fileId }] }
+
+      for (const pid of Object.keys(productImages)) {
         const pImgs = productImages[pid];
+        const rawCode = (products.find((p) => p.id === pid)?.code || "general").trim();
+        const safeCode = rawCode.replace(/[^a-zA-Z0-9_-]/g, "_");
         let fileIndexCounter = 0;
         const orderArr = [];
-        
-        pImgs.forEach(item => {
+
+        for (const item of pImgs) {
           if (item.type === "existing") {
             orderArr.push(item.data.id);
           } else if (item.type === "new") {
-            fd.append(`new_images_${pid}`, item.data);
-            fd.append(`code_${pid}`, products.find(p => p.id === pid)?.code || "general");
+            // Direct upload to ImageKit (bypasses Vercel 4.5MB request body limit)
+            const uploaded = await uploadFileToImageKit(
+              item.data,
+              `hakim-group/products/${safeCode}`,
+              API,
+              authHeaders
+            );
+            if (!uploadedImagesMap[pid]) uploadedImagesMap[pid] = [];
+            uploadedImagesMap[pid].push(uploaded);
             orderArr.push(`file:${fileIndexCounter}`);
             fileIndexCounter++;
           }
-        });
-        
-        if (orderArr.length > 0 || pImgs.length === 0) {
-           orders[pid] = orderArr;
         }
-      });
-      
-      fd.append("orders", JSON.stringify(orders));
-      
+
+        if (orderArr.length > 0 || pImgs.length === 0) {
+          orders[pid] = orderArr;
+        }
+      }
+
       const res = await apiFetch("/bulk-images", {
         method: "POST",
-        body: fd
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          remove_image_ids: removedImgIds.length ? removedImgIds : undefined,
+          uploaded_images_map: uploadedImagesMap,
+          orders,
+        }),
       });
       
         if (res.ok) {

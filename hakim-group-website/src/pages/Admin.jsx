@@ -51,6 +51,7 @@ import {
   isAluminiumProduct,
 } from "../data/aluminiumProfiles";
 import { clearProductsCache } from "../services/productCache";
+import { uploadFileToImageKit } from "../utils/uploadToImageKit";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 const ADMIN_AUTH_KEY = "hakim_admin_token";
@@ -1341,14 +1342,41 @@ function ProductFormModal({
         finalGroupId = newGroup.id;
       }
 
-      const fd = new FormData();
+      const productCode = (form.code || "general").trim();
+      const safeCode = productCode.replace(/[^a-zA-Z0-9_-]/g, "_");
+      const token = localStorage.getItem(ADMIN_AUTH_KEY);
+      const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
+
+      // Direct upload to ImageKit (bypasses Vercel 4.5MB request body limit)
+      const uploadedImages = [];
+      for (const f of newFiles) {
+        const uploaded = await uploadFileToImageKit(
+          f,
+          `hakim-group/products/${safeCode}`,
+          API,
+          authHeaders
+        );
+        uploadedImages.push(uploaded);
+      }
+
+      let uploadedModel = null;
+      if (glbFile) {
+        uploadedModel = await uploadFileToImageKit(
+          glbFile,
+          "hakim/aluminium/models",
+          API,
+          authHeaders
+        );
+      }
+
+      const payload = {};
       Object.entries(form).forEach(([k, v]) => {
         if (k === "group_id") {
-          fd.append(k, finalGroupId || "");
+          payload[k] = finalGroupId || "";
         } else if (k === "related_groups") {
-          fd.append(k, JSON.stringify(v || []));
+          payload[k] = v || [];
         } else if (v !== null && v !== undefined && v !== "") {
-          fd.append(k, v);
+          payload[k] = v;
         }
       });
 
@@ -1358,26 +1386,30 @@ function ProductFormModal({
         }
         return l.id;
       });
-      fd.append("lid_ids", JSON.stringify(lidsToSend));
+      payload.lid_ids = lidsToSend;
 
-      if (removeIds.length)
-        fd.append("remove_image_ids", JSON.stringify(removeIds));
+      if (removeIds.length) payload.remove_image_ids = removeIds;
       if (existingImgs && existingImgs.length > 0 && editProduct) {
-        fd.append("existing_image_order", JSON.stringify(existingImgs.map(i => i.id)));
+        payload.existing_image_order = existingImgs.map((i) => i.id);
       }
-      newFiles.forEach((f) => fd.append("images", f));
-      if (glbFile) {
-        fd.append("model", glbFile);
+      if (uploadedImages.length) payload.uploaded_images = uploadedImages;
+      if (uploadedModel) {
+        payload.model_url = uploadedModel.url;
+        payload.model_file_id = uploadedModel.fileId;
       } else if (removeModel) {
-        fd.append("remove_model", "true");
+        payload.remove_model = true;
       }
       if (prefillData?.manualLidId) {
-        fd.append("convert_manual_lid_id", prefillData.manualLidId);
+        payload.convert_manual_lid_id = prefillData.manualLidId;
       }
 
       const url = editProduct ? `/${editProduct.id}` : "";
       const method = editProduct ? "PUT" : "POST";
-      const res = await apiFetch(url, { method, body: fd });
+      const res = await apiFetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
 
       if (!res.ok) {
         const errorData = await res.json();

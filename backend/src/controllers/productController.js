@@ -2,6 +2,29 @@ const model          = require("../models/productModel");
 const { cloudinary } = require("../config/cloudinary");
 const { translateProduct } = require("../services/translationService");
 
+// Validate that client-supplied direct-upload URLs belong to our ImageKit endpoint
+function isValidImageKitUrl(url) {
+  if (!url || typeof url !== "string") return false;
+  const endpoint = (process.env.IMAGEKIT_URL_ENDPOINT || "https://ik.imagekit.io/").replace(/\/+$/, "");
+  return url.startsWith(endpoint + "/");
+}
+
+function parseJsonField(val, fallback) {
+  if (val === undefined || val === null || val === "") return fallback;
+  if (typeof val !== "string") return val;
+  try {
+    return JSON.parse(val);
+  } catch {
+    return fallback;
+  }
+}
+
+function sanitizeUploadedImages(raw) {
+  const arr = parseJsonField(raw, []);
+  if (!Array.isArray(arr)) return [];
+  return arr.filter((img) => img && isValidImageKitUrl(img.url) && typeof img.fileId === "string" && img.fileId.length > 0);
+}
+
 exports.search    = async (req, res) => {
   try {
     const q = (req.query.q || "").trim();
@@ -88,8 +111,8 @@ exports.create = async (req, res) => {
   const conn = await db.getConnection();
 
   try {
-    // 1. Ensure columns & lookups exist FIRST, before starting transaction!
-    if (typeof db.runAutoMigrations === "function") {
+    // 1. Ensure columns & lookups exist FIRST (skip on Vercel cold-path for speed; run POST /migrate-schema once)
+    if (!process.env.VERCEL && typeof db.runAutoMigrations === "function") {
       await db.runAutoMigrations(conn);
     }
 
@@ -99,7 +122,10 @@ exports.create = async (req, res) => {
     }
 
     // Default aluminium lookups if uploading 3D or aluminium category
-    const isAluminium = category === "ألومنيوم" || req.modelFile || (material_id && String(material_id).includes("al-"));
+    const directModelUrl = isValidImageKitUrl(req.body.model_url) ? req.body.model_url : null;
+    const directModelFileId = directModelUrl && typeof req.body.model_file_id === "string" ? req.body.model_file_id : null;
+    const hasModelUpload = Boolean(req.modelFile || directModelUrl);
+    const isAluminium = category === "ألومنيوم" || hasModelUpload || (material_id && String(material_id).includes("al-"));
     if (isAluminium) {
       if (!material_id) material_id = "al-mat-01";
       if (!type_id) type_id = "al-type-01";
@@ -157,16 +183,21 @@ exports.create = async (req, res) => {
         size_en,
         notes,
         notes_en,
-        model_url: req.modelFile ? req.modelFile.url : (req.body.model_url || null),
-        model_file_id: req.modelFile ? req.modelFile.fileId : (req.body.model_file_id || null),
+        model_url: req.modelFile ? req.modelFile.url : directModelUrl,
+        model_file_id: req.modelFile ? req.modelFile.fileId : directModelFileId,
       },
       conn
     );
 
+    let imgSortIndex = 0;
     if (req.files?.length) {
       for (let i = 0; i < req.files.length; i++) {
-        await model.addImage(pid, req.files[i].path, req.files[i].filename, i, conn);
+        await model.addImage(pid, req.files[i].path, req.files[i].filename, imgSortIndex++, conn);
       }
+    }
+    const directImages = sanitizeUploadedImages(req.body.uploaded_images);
+    for (const img of directImages) {
+      await model.addImage(pid, img.url, img.fileId, imgSortIndex++, conn);
     }
 
     await model.setLids(pid, parsedLids, conn);
@@ -178,8 +209,8 @@ exports.create = async (req, res) => {
     await conn.commit();
     res.status(201).json({ 
       id: pid,
-      model_url: req.modelFile ? req.modelFile.url : (req.body.model_url || null),
-      model_file_id: req.modelFile ? req.modelFile.fileId : (req.body.model_file_id || null)
+      model_url: req.modelFile ? req.modelFile.url : directModelUrl,
+      model_file_id: req.modelFile ? req.modelFile.fileId : directModelFileId
     });
   } catch (e) {
     await conn.rollback().catch(() => {});
@@ -222,7 +253,10 @@ exports.update = async (req, res) => {
       return res.status(404).json({ error: "المنتج غير موجود" });
     }
 
-    if ((category === "ألومنيوم" || req.modelFile) && !material_id && !currentProduct.material_id) {
+    const directModelUrl = isValidImageKitUrl(req.body.model_url) ? req.body.model_url : null;
+    const directModelFileId = directModelUrl && typeof req.body.model_file_id === "string" ? req.body.model_file_id : null;
+
+    if ((category === "ألومنيوم" || req.modelFile || directModelUrl) && !material_id && !currentProduct.material_id) {
       material_id = "al-mat-01";
     }
 
@@ -237,6 +271,12 @@ exports.update = async (req, res) => {
       }
       model_url = req.modelFile.url;
       model_file_id = req.modelFile.fileId;
+    } else if (directModelUrl) {
+      if (currentProduct.model_file_id && currentProduct.model_file_id !== directModelFileId) {
+        await cloudinary.uploader.destroy(currentProduct.model_file_id).catch(() => {});
+      }
+      model_url = directModelUrl;
+      model_file_id = directModelFileId;
     } else if (remove_model === "true" || remove_model === true) {
       if (currentProduct.model_file_id) {
         await cloudinary.uploader.destroy(currentProduct.model_file_id).catch(() => {});
@@ -253,7 +293,7 @@ exports.update = async (req, res) => {
     });
 
     if (remove_image_ids) {
-      const toRemove = JSON.parse(remove_image_ids);
+      const toRemove = parseJsonField(remove_image_ids, []);
       const [imgs]   = await model.getImages(id);
       await Promise.all(
         imgs
@@ -265,16 +305,24 @@ exports.update = async (req, res) => {
       );
     }
 
-    if (req.files?.length) {
+    const directImages = sanitizeUploadedImages(req.body.uploaded_images);
+    if (req.files?.length || directImages.length) {
       const [existing] = await model.getImages(id);
-      for (let i = 0; i < req.files.length; i++)
-        await model.addImage(id, req.files[i].path, req.files[i].filename, existing.length + i);
+      let nextSort = existing.length;
+      if (req.files?.length) {
+        for (let i = 0; i < req.files.length; i++) {
+          await model.addImage(id, req.files[i].path, req.files[i].filename, nextSort++);
+        }
+      }
+      for (const img of directImages) {
+        await model.addImage(id, img.url, img.fileId, nextSort++);
+      }
     }
 
     const { existing_image_order } = req.body;
     if (existing_image_order) {
       try {
-        const orderIds = JSON.parse(existing_image_order);
+        const orderIds = parseJsonField(existing_image_order, []);
         const db = require("../config/db");
         for (let i = 0; i < orderIds.length; i++) {
           await db.query('UPDATE product_images SET sort_order = ? WHERE id = ?', [i, orderIds[i]]);
@@ -312,12 +360,12 @@ exports.update = async (req, res) => {
 
 exports.bulkImagesUpdate = async (req, res) => {
   try {
-    const { remove_image_ids, orders } = req.body;
+    const { remove_image_ids, orders, uploaded_images_map } = req.body;
     const db = require("../config/db");
 
     // 1. Process deletions
     if (remove_image_ids) {
-      const toRemove = JSON.parse(remove_image_ids);
+      const toRemove = parseJsonField(remove_image_ids, []);
       for (const imgId of toRemove) {
         const [imgs] = await db.query("SELECT public_id FROM product_images WHERE id=?", [imgId]);
         if (imgs.length) {
@@ -327,7 +375,7 @@ exports.bulkImagesUpdate = async (req, res) => {
       }
     }
 
-    // 2. Group new files by product_id
+    // 2. Group new files by product_id (supports both multipart req.files and direct ImageKit uploads)
     const newFilesMap = {};
     if (req.files && req.files.length) {
       req.files.forEach(file => {
@@ -339,10 +387,20 @@ exports.bulkImagesUpdate = async (req, res) => {
          }
       });
     }
+    const parsedDirectMap = parseJsonField(uploaded_images_map, {});
+    if (parsedDirectMap && typeof parsedDirectMap === "object") {
+      for (const pid of Object.keys(parsedDirectMap)) {
+        const validImgs = sanitizeUploadedImages(parsedDirectMap[pid]);
+        if (validImgs.length) {
+          if (!newFilesMap[pid]) newFilesMap[pid] = [];
+          validImgs.forEach(img => newFilesMap[pid].push({ path: img.url, filename: img.fileId }));
+        }
+      }
+    }
 
     // 3. Process ordering and insert new images
     if (orders) {
-      const parsedOrders = JSON.parse(orders);
+      const parsedOrders = parseJsonField(orders, {});
       
       for (const productId of Object.keys(parsedOrders)) {
         const items = parsedOrders[productId]; // array of strings (uuid or "file:X")

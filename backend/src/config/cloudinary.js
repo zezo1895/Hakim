@@ -201,4 +201,4 @@ const cloudinary = {
   },
 };
 
-module.exports = { cloudinary, upload };
+module.exports = { cloudinary, upload, imagekit };
