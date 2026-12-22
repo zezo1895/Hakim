@@ -1,50 +1,64 @@
 const db = require("../config/db");
 const crypto = require("crypto");
 
-const IMG_CONCAT = `
-  GROUP_CONCAT(
-    DISTINCT CONCAT(pi.id,'::',pi.url,'::',pi.public_id)
-    ORDER BY pi.sort_order SEPARATOR '||'
-  ) AS raw_images`;
-
-const parseImages = (raw) => {
-  if (!raw) return [];
-  return raw.split("||").map((chunk) => {
-    const [id, url, public_id] = chunk.split("::");
-    return { id, url, public_id };
-  });
-};
-//ss
-
+// TiDB & strict MySQL (ONLY_FULL_GROUP_BY) compatible base query:
+// Images & related groups are attached in batched queries below so we avoid
+// GROUP BY p.id and GROUP_CONCAT(DISTINCT ... ORDER BY ...) incompatibilities.
 const BASE_SELECT = `
   SELECT
     p.*,
     pt.name  AS type_name,
     m.name   AS material_name,
     mc.name  AS material_category,
-    pg.name  AS group_name,
-    ${IMG_CONCAT},
-    (
-      SELECT GROUP_CONCAT(group_id)
-      FROM product_related_groups prg
-      WHERE prg.product_id = p.id
-    ) AS related_groups_raw
+    pg.name  AS group_name
   FROM products p
   LEFT JOIN product_types       pt ON pt.id = p.type_id
   LEFT JOIN materials           m  ON m.id  = p.material_id
   LEFT JOIN material_categories mc ON mc.id = m.category_id
   LEFT JOIN product_groups      pg ON pg.id = p.group_id
-  LEFT JOIN product_images      pi ON pi.product_id = p.id
 `;
 
-const parse = (r) => {
-  if (!r) return null;
-  return {
+async function attachImagesAndGroups(rows) {
+  if (!rows || rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+
+  const [[images], [relGroups]] = await Promise.all([
+    db.query(
+      "SELECT id, product_id, url, public_id, sort_order FROM product_images WHERE product_id IN (?) ORDER BY sort_order ASC",
+      [ids]
+    ),
+    db.query(
+      "SELECT product_id, group_id FROM product_related_groups WHERE product_id IN (?)",
+      [ids]
+    ),
+  ]);
+
+  const imgMap = new Map();
+  for (const img of images) {
+    let arr = imgMap.get(img.product_id);
+    if (!arr) {
+      arr = [];
+      imgMap.set(img.product_id, arr);
+    }
+    arr.push({ id: img.id, url: img.url, public_id: img.public_id });
+  }
+
+  const grpMap = new Map();
+  for (const g of relGroups) {
+    let arr = grpMap.get(g.product_id);
+    if (!arr) {
+      arr = [];
+      grpMap.set(g.product_id, arr);
+    }
+    arr.push(g.group_id);
+  }
+
+  return rows.map((r) => ({
     ...r,
-    images: parseImages(r.raw_images),
-    related_groups: r.related_groups_raw ? r.related_groups_raw.split(',') : []
-  };
-};
+    images: imgMap.get(r.id) || [],
+    related_groups: grpMap.get(r.id) || [],
+  }));
+}
 
 // ── Reads ──────────────────────────────────────────────────
 exports.getAll = async (filters = {}) => {
@@ -68,10 +82,10 @@ exports.getAll = async (filters = {}) => {
 
   const whereClause = whereConditions.length ? `WHERE ${whereConditions.join(" AND ")}` : "";
   const [rows] = await db.query(
-    `${BASE_SELECT} ${whereClause} GROUP BY p.id ORDER BY p.sort_order ASC, p.created_at DESC`,
+    `${BASE_SELECT} ${whereClause} ORDER BY p.sort_order ASC, p.created_at DESC`,
     params
   );
-  return rows.map(parse);
+  return attachImagesAndGroups(rows);
 };
 
 // ── جلب كل الأغطية لكل المنتجات مرة واحدة ──
@@ -80,16 +94,30 @@ exports.getAllLidsMap = async () => {
   const [regularLids] = await db.query(`
     SELECT pl.product_id,
            p.id, p.name, p.name_en, p.code, p.size, p.size_en,
-           m.name AS material_name, mc.name AS material_category,
-           GROUP_CONCAT(DISTINCT CONCAT(pi.id,'::',pi.url,'::',pi.public_id) ORDER BY pi.sort_order SEPARATOR '||') AS raw_images,
-           MIN(pi.url) AS thumbnail
+           m.name AS material_name, mc.name AS material_category
     FROM product_lids pl
     JOIN products p ON pl.lid_id = p.id
     LEFT JOIN materials m ON m.id = p.material_id
     LEFT JOIN material_categories mc ON mc.id = m.category_id
-    LEFT JOIN product_images pi ON pi.product_id = p.id
-    GROUP BY pl.product_id, p.id
   `);
+
+  // جلب صور الأغطية مرتبة بدون GROUP_CONCAT
+  const lidIds = [...new Set(regularLids.map((l) => l.id))];
+  const lidImgMap = new Map();
+  if (lidIds.length > 0) {
+    const [lidImgs] = await db.query(
+      "SELECT id, product_id, url, public_id, sort_order FROM product_images WHERE product_id IN (?) ORDER BY sort_order ASC",
+      [lidIds]
+    );
+    for (const img of lidImgs) {
+      let arr = lidImgMap.get(img.product_id);
+      if (!arr) {
+        arr = [];
+        lidImgMap.set(img.product_id, arr);
+      }
+      arr.push({ id: img.id, url: img.url, public_id: img.public_id });
+    }
+  }
 
   // الأغطية اليدوية
   const [manualLids] = await db.query(`
@@ -103,6 +131,7 @@ exports.getAllLidsMap = async () => {
   const map = {};
   for (const l of regularLids) {
     if (!map[l.product_id]) map[l.product_id] = [];
+    const imgs = lidImgMap.get(l.id) || [];
     map[l.product_id].push({
       id: l.id,
       name: l.name,
@@ -110,12 +139,9 @@ exports.getAllLidsMap = async () => {
       size: l.size,
       material_name: l.material_name,
       material_category: l.material_category,
-      thumbnail: l.thumbnail,
-      images: l.raw_images ? l.raw_images.split('||').map(chunk => {
-        const [id, url, public_id] = chunk.split('::');
-        return { id, url, public_id };
-      }) : [],
-      isManual: false
+      thumbnail: imgs[0]?.url || null,
+      images: imgs,
+      isManual: false,
     });
   }
   for (const l of manualLids) {
@@ -124,7 +150,7 @@ exports.getAllLidsMap = async () => {
       id: `manual_${l.id}`,
       name: l.name,
       isManual: true,
-      manual: true
+      manual: true,
     });
   }
   return map;
@@ -135,16 +161,17 @@ exports.getById = async (idOrSlug) => {
   const withSpaces = decoded.replace(/-/g, " ");
   const withHyphens = decoded.replace(/\s+/g, "-");
   const [rows] = await db.query(
-    `${BASE_SELECT} WHERE p.id = ? OR p.code = ? OR p.code = ? OR p.code = ? OR p.name = ? OR p.name = ? GROUP BY p.id`,
+    `${BASE_SELECT} WHERE p.id = ? OR p.code = ? OR p.code = ? OR p.code = ? OR p.name = ? OR p.name = ? LIMIT 1`,
     [decoded, decoded, withSpaces, withHyphens, decoded, withSpaces]
   );
-  const product = parse(rows[0]);
+  const [product] = await attachImagesAndGroups(rows);
   if (product) {
     const realId = product.id;
     // جلب الأغطية العادية (منتجات من نوع غطاء)
     const [lids] = await db.query(`
-      SELECT p.id, p.name, p.name_en, p.code, p.size, p.size_en,
-             m.name AS material_name, mc.name AS material_category,
+      SELECT p.id, MAX(p.name) AS name, MAX(p.name_en) AS name_en, MAX(p.code) AS code,
+             MAX(p.size) AS size, MAX(p.size_en) AS size_en,
+             MAX(m.name) AS material_name, MAX(mc.name) AS material_category,
              MIN(pi.url) AS thumbnail
       FROM product_lids pl
       JOIN products p ON pl.lid_id = p.id
@@ -154,7 +181,7 @@ exports.getById = async (idOrSlug) => {
       WHERE pl.product_id = ?
       GROUP BY p.id
     `, [realId]);
-    
+
     // جلب الأغطية اليدوية
     const [manualLids] = await db.query(`
       SELECT ml.id, ml.name
@@ -162,19 +189,19 @@ exports.getById = async (idOrSlug) => {
       JOIN manual_lids ml ON pml.manual_lid_id = ml.id
       WHERE pml.product_id = ?
     `, [realId]);
-    
+
     // دمج الأغطية
     product.lids = [
-      ...lids.map(l => ({ ...l, isManual: false })),
-      ...manualLids.map(l => ({ ...l, id: `manual_${l.id}`, isManual: true, manual: true }))
+      ...lids.map((l) => ({ ...l, isManual: false })),
+      ...manualLids.map((l) => ({ ...l, id: `manual_${l.id}`, isManual: true, manual: true })),
     ];
   }
-  return product;
+  return product || null;
 };
 
 exports.getLids = (id) => db.query(`
-  SELECT p.id, p.name, p.code, p.size,
-         m.name AS material_name, mc.name AS material_category,
+  SELECT p.id, MAX(p.name) AS name, MAX(p.code) AS code, MAX(p.size) AS size,
+         MAX(m.name) AS material_name, MAX(mc.name) AS material_category,
          MIN(pi.url) AS thumbnail
   FROM product_lids pl
   JOIN products p ON pl.lid_id = p.id
@@ -187,12 +214,13 @@ exports.getLids = (id) => db.query(`
 
 exports.getSiblings = (groupIds, excludeId) => {
   if (!groupIds || !groupIds.length) return Promise.resolve([[]]);
-  const ids = groupIds.map(id => db.escape(id)).join(',');
+  const ids = groupIds.map((id) => db.escape(id)).join(',');
   return db.query(`
-    SELECT p.id, p.name, p.name_en, p.code, p.size, p.size_en, MIN(pi.url) AS thumbnail
+    SELECT p.id, MAX(p.name) AS name, MAX(p.name_en) AS name_en, MAX(p.code) AS code,
+           MAX(p.size) AS size, MAX(p.size_en) AS size_en, MIN(pi.url) AS thumbnail
     FROM products p
     LEFT JOIN product_images pi ON pi.product_id = p.id
-    WHERE (p.group_id IN (${ids}) OR EXISTS (SELECT 1 FROM product_related_groups prg WHERE prg.product_id = p.id AND prg.group_id IN (${ids}))) 
+    WHERE (p.group_id IN (${ids}) OR EXISTS (SELECT 1 FROM product_related_groups prg WHERE prg.product_id = p.id AND prg.group_id IN (${ids})))
     AND p.id != ?
     GROUP BY p.id
   `, [excludeId]);
@@ -202,10 +230,11 @@ exports.getRelatedByMaterial = (materialId, excludeId, excludeGroupIds = []) => 
   if (!materialId) return Promise.resolve([[]]);
   const validGroupIds = (excludeGroupIds || []).filter(Boolean);
   const groupClause = validGroupIds.length
-    ? `AND (p.group_id IS NULL OR p.group_id NOT IN (${validGroupIds.map(id => db.escape(id)).join(',')}))`
+    ? `AND (p.group_id IS NULL OR p.group_id NOT IN (${validGroupIds.map((id) => db.escape(id)).join(',')}))`
     : '';
   return db.query(`
-    SELECT p.id, p.name, p.name_en, p.code, p.size, p.size_en, p.temp, MIN(pi.url) AS thumbnail
+    SELECT p.id, MAX(p.name) AS name, MAX(p.name_en) AS name_en, MAX(p.code) AS code,
+           MAX(p.size) AS size, MAX(p.size_en) AS size_en, MAX(p.temp) AS temp, MIN(pi.url) AS thumbnail
     FROM products p
     LEFT JOIN product_images pi ON pi.product_id = p.id
     WHERE p.material_id = ? AND p.id != ? ${groupClause}
@@ -227,9 +256,9 @@ exports.search = async (q, filters = {}) => {
   }
 
   const [rows] = await db.query(`
-    SELECT p.id, p.name, p.code, p.size, p.model_url,
-           pt.name AS type_name, m.name AS material_name,
-           mc.name AS material_category, MIN(pi.url) AS thumbnail
+    SELECT p.id, MAX(p.name) AS name, MAX(p.code) AS code, MAX(p.size) AS size, MAX(p.model_url) AS model_url,
+           MAX(pt.name) AS type_name, MAX(m.name) AS material_name,
+           MAX(mc.name) AS material_category, MIN(pi.url) AS thumbnail
     FROM products p
     LEFT JOIN product_types       pt ON pt.id = p.type_id
     LEFT JOIN materials           m  ON m.id  = p.material_id
@@ -246,8 +275,8 @@ exports.search = async (q, filters = {}) => {
 exports.searchLids = async (q) => {
   // البحث في المنتجات من نوع غطاء
   const [productLids] = await db.query(`
-    SELECT p.id, p.name, p.code, p.size,
-           m.name AS material_name, mc.name AS material_category,
+    SELECT p.id, MAX(p.name) AS name, MAX(p.code) AS code, MAX(p.size) AS size,
+           MAX(m.name) AS material_name, MAX(mc.name) AS material_category,
            MIN(pi.url) AS thumbnail,
            'product' AS source
     FROM products p
@@ -259,7 +288,7 @@ exports.searchLids = async (q) => {
     GROUP BY p.id
     LIMIT 15
   `, [`%${q}%`, `%${q}%`]);
-  
+
   // البحث في الأغطية اليدوية
   const [manualLids] = await db.query(`
     SELECT id, name, NULL AS code, NULL AS size,
@@ -270,7 +299,7 @@ exports.searchLids = async (q) => {
     WHERE name LIKE ?
     LIMIT 10
   `, [`%${q}%`]);
-  
+
   return [...productLids, ...manualLids];
 };
 
@@ -402,12 +431,12 @@ exports.addManualLid = async (name, conn = db) => {
 
 exports.getAllManualLids = async () => {
   const [rows] = await db.query(`
-    SELECT ml.id, ml.name, ml.created_at, GROUP_CONCAT(p.name SEPARATOR ', ') AS linked_products 
+    SELECT ml.id, MAX(ml.name) AS name, MAX(ml.created_at) AS created_at, GROUP_CONCAT(p.name SEPARATOR ', ') AS linked_products 
     FROM manual_lids ml 
     LEFT JOIN product_manual_lids pml ON pml.manual_lid_id = ml.id 
     LEFT JOIN products p ON p.id = pml.product_id 
     GROUP BY ml.id 
-    ORDER BY ml.name
+    ORDER BY MAX(ml.name)
   `);
   return rows;
 };
