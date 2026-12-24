@@ -11,8 +11,8 @@ export default function Loader({ label = "جاري التحميل...", fullScree
   return (
     <div
       dir="rtl"
-      className={`flex items-center justify-center ${
-        fullScreen ? "min-h-screen bg-[#fafafa]" : "py-24"
+      className={`flex items-center justify-center transition-colors ${
+        fullScreen ? "min-h-screen bg-[#fafafa] dark:bg-slate-950" : "py-24"
       }`}
     >
       <div className="flex flex-col items-center">
@@ -39,7 +39,7 @@ export default function Loader({ label = "جاري التحميل...", fullScree
           </motion.div>
         </div>
 
-        <div className="flex items-center gap-1 text-sm font-bold text-gray-500">
+        <div className="flex items-center gap-1 text-sm font-bold text-gray-500 dark:text-slate-300">
           <span>{label}</span>
           <span className="flex gap-0.5">
             {[0, 1, 2].map((i) => (

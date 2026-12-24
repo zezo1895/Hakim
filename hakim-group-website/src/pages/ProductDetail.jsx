@@ -124,6 +124,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeImg, setActiveImg] = useState(0);
+  const [brokenUrls, setBrokenUrls] = useState({});
   const [zoomed, setZoomed] = useState(false);
   const [autoDimensions, setAutoDimensions] = useState(null);
   const navigate = useNavigate();
@@ -137,6 +138,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
   // إعادة تعيين مؤشر الصورة النشطة عند تغيير المنتج
   useEffect(() => {
     setActiveImg(0);
+    setBrokenUrls({});
   }, [id]);
 
   useEffect(() => {
@@ -289,10 +291,18 @@ export default function ProductDetail({ popupId, isPopup = false }) {
     (p) => String(p.id) !== String(product.id) && String(p.code || "") !== String(product.code || "")
   );
 
-  // الحصول على صور المنتج
-  const productImages = product.images && product.images.length > 0 
-    ? product.images.map(img => img.url || img) 
-    : ['/placeholder-image.jpg'];
+  // الحصول على صور المنتج (مع استبعاد أي رابط 404 تلقائياً حتى لا تظهر صورة معطوبة)
+  const rawProductImages = product.images && product.images.length > 0
+    ? product.images.map((img) => img.url || img)
+    : [];
+  const validProductImages = rawProductImages.filter((u) => !brokenUrls[u]);
+  const productImages = validProductImages.length > 0 ? validProductImages : ['/placeholder-image.jpg'];
+  const safeActiveImg = activeImg >= productImages.length ? 0 : activeImg;
+  const markImageBroken = (url) => {
+    if (!url || url === '/placeholder-image.jpg') return;
+    setBrokenUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+    setActiveImg(0);
+  };
 
   // الحصول على الأغطية بدون الأغطية اليدوية
   const productLids = product.lids && product.lids.length > 0
@@ -612,7 +622,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                           )}
                         </div>
                         <div className="p-4 flex flex-col flex-1">
-                          <p className="text-sm font-bold text-slate-800 mb-1 line-clamp-1">{p.name}</p>
+                          <p className="text-sm font-bold text-slate-800 mb-1 line-clamp-1">{pick(p, "name")}</p>
                           {p.code && (
                             <span className="font-mono text-xs font-semibold text-brand-blue mt-auto">{p.code}</span>
                           )}
@@ -647,13 +657,10 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.3 }}
-                      src={productImages[activeImg]}
-                      alt={product.name}
+                      src={productImages[safeActiveImg]}
+                      alt={pick(product, "name")}
                       className="absolute inset-0 w-full h-full object-cover object-center"
-                      onError={(e) => {
-                        e.target.onerror = null;
-                        e.target.src = '/placeholder-image.jpg';
-                      }}
+                      onError={() => markImageBroken(productImages[safeActiveImg])}
                     />
                   </AnimatePresence>
                   
@@ -726,10 +733,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                         src={img} 
                         alt={`صورة ${i + 1}`}
                         className="absolute inset-0 w-full h-full object-cover object-center"
-                        onError={(e) => {
-                          e.target.onerror = null;
-                          e.target.src = '/placeholder-image.jpg';
-                        }}
+                        onError={() => markImageBroken(img)}
                       />
                       {activeImg === i && (
                         <div className="absolute inset-0 bg-brand-blue/10 border-2 border-brand-blue rounded-2xl" />
@@ -1052,7 +1056,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                         />
                       ) : (
                         <div className="absolute inset-0 w-full h-full flex items-center justify-center bg-gray-50">
-                          <span className="text-gray-400 text-sm">لا توجد صورة</span>
+                          <span className="text-gray-400 text-sm">{t("لا توجد صورة", "No image")}</span>
                         </div>
                       )}
                       {p.size && (
@@ -1063,7 +1067,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                     </div>
                     <div className="p-4 flex flex-col flex-1">
                       {/* عرض اسم المنتج بدلاً من المقاس */}
-                      <p className="text-sm font-bold text-gray-800 mb-1 line-clamp-1">{p.name}</p>
+                      <p className="text-sm font-bold text-gray-800 mb-1 line-clamp-1">{pick(p, "name")}</p>
                       {p.code && (
                         <span className="font-mono text-[10px] text-gray-400 mt-auto">{p.code}</span>
                       )}
@@ -1078,7 +1082,9 @@ export default function ProductDetail({ popupId, isPopup = false }) {
           {relatedProducts.length > 0 && (
             <div className={sameGroupProducts.length > 0 ? "mt-12" : "mt-16 pt-10 border-t border-gray-100"}>
               <h3 className="text-lg font-extrabold text-gray-800 mb-5">
-                منتجات أخرى من {product.material_name || 'نفس الخامة'}
+                {isEn
+                  ? `More from ${product.material_name || "this material"}`
+                  : `منتجات أخرى من ${product.material_name || "نفس الخامة"}`}
               </h3>
               <div className="grid sm:grid-cols-3 gap-5">
                 {relatedProducts.map((p) => (
@@ -1100,12 +1106,12 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                         />
                       ) : (
                         <div className="absolute inset-0 w-full h-full flex items-center justify-center bg-gray-50">
-                          <span className="text-gray-400 text-sm">لا توجد صورة</span>
+                          <span className="text-gray-400 text-sm">{t("لا توجد صورة", "No image")}</span>
                         </div>
                       )}
                     </div>
                     <div className="p-4 flex flex-col flex-1">
-                      <p className="text-sm font-bold text-gray-800 line-clamp-1">{p.name}</p>
+                      <p className="text-sm font-bold text-gray-800 line-clamp-1">{pick(p, "name")}</p>
                       <span className={`inline-flex items-center gap-1 mt-auto pt-1 text-[11px] font-bold ${tempInfo(p.temp || 'both').color}`}>
                         {p.temp === "both" ? (
                           <span className="flex items-center -space-x-0.5 -space-x-reverse">
@@ -1117,7 +1123,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                         ) : (
                           <Snowflake size={11} />
                         )}
-                        {tempInfo(p.temp || 'both').label}
+                        {isEn ? (p.temp === "hot" ? "Hot" : p.temp === "cold" ? "Cold" : "Hot & Cold") : tempInfo(p.temp || 'both').label}
                       </span>
                     </div>
                   </Link>

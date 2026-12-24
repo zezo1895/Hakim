@@ -4,8 +4,14 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 
 // Initialize Gemini API lazily/safely so missing key never crashes server
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-latest';
-const AI_TIMEOUT_MS = 15000;
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
+const GEMINI_FALLBACK_MODELS = [
+  GEMINI_MODEL,
+  'gemini-flash-lite-latest',
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash',
+].filter((m, idx, arr) => m && arr.indexOf(m) === idx);
+const AI_TIMEOUT_MS = 12000;
 const genAI = process.env.GEMINI_API_KEY ? new GoogleGenerativeAI(process.env.GEMINI_API_KEY) : null;
 
 function withTimeout(promise, ms = AI_TIMEOUT_MS) {
@@ -125,8 +131,12 @@ async function getCachedProductsContext() {
       }
     } catch {}
 
-    cachedProductsContext = parts.join('\n');
-    lastProductsCacheTime = now;
+    if (rows && rows.length > 0) {
+      cachedProductsContext = parts.join('\n');
+      lastProductsCacheTime = now;
+    } else if (!cachedProductsContext) {
+      cachedProductsContext = parts.join('\n');
+    }
   } catch (err) {
     console.error("Database error fetching products for AI:", err.message);
     if (!cachedProductsContext) {
@@ -319,12 +329,6 @@ ${customInstructions ? `## تعليمات إضافية من الإدارة:\n${c
 ${productsContext}
 `;
 
-    // 3. Prepare Chat model
-    const model = genAI.getGenerativeModel({
-      model: GEMINI_MODEL,
-      systemInstruction: systemPrompt
-    });
-
     // Format and sanitize history for Gemini multi-turn (max 6 messages, max 500 chars each)
     let formattedHistory = [];
     if (history && Array.isArray(history)) {
@@ -341,18 +345,46 @@ ${productsContext}
       }
     }
 
-    const chat = model.startChat({
-      history: formattedHistory,
-      generationConfig: {
-        maxOutputTokens: 1000,
-        temperature: 0.5,
-      },
-    });
+    // 3. Try primary model, then automatically fall back on 429/503/404/timeout
+    let responseText = '';
+    let usedModel = GEMINI_MODEL;
+    let lastError = null;
 
-    const result = await withTimeout(chat.sendMessage(cleanMessage), AI_TIMEOUT_MS);
-    const responseText = result?.response?.text?.() || '';
+    for (const candidateModel of GEMINI_FALLBACK_MODELS) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: candidateModel,
+          systemInstruction: systemPrompt,
+        });
+        const chat = model.startChat({
+          history: formattedHistory,
+          generationConfig: {
+            maxOutputTokens: 1000,
+            temperature: 0.5,
+          },
+        });
+        const result = await withTimeout(chat.sendMessage(cleanMessage), AI_TIMEOUT_MS);
+        const text = result?.response?.text?.() || '';
+        if (text.trim()) {
+          responseText = text;
+          usedModel = candidateModel;
+          break;
+        }
+      } catch (err) {
+        lastError = err;
+        const retryable =
+          err?.status === 429 ||
+          err?.status === 503 ||
+          err?.status === 404 ||
+          err?.code === 'AI_TIMEOUT' ||
+          /quota|rate|unavailable|overloaded|not found/i.test(err?.message || '');
+        console.warn(`AI model ${candidateModel} failed (${err?.status || err?.code || 'ERR'}), trying next:`, String(err?.message || '').slice(0, 120));
+        if (!retryable) break;
+      }
+    }
 
     if (!responseText.trim()) {
+      if (lastError) throw lastError;
       return res.status(502).json({
         fallback: true,
         code: 'AI_EMPTY_RESPONSE',
@@ -360,7 +392,7 @@ ${productsContext}
       });
     }
 
-    res.json({ text: responseText });
+    res.json({ text: responseText, model: usedModel });
 
   } catch (error) {
     console.error("AI Error:", error.code || error.status || '', error.message || error);
