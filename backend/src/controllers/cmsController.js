@@ -38,6 +38,17 @@ function cleanMobile(val) {
 
 const VALID_MOBILE_RE = /^\+201[0125]\d{8}$/;
 
+function handleDbError(res, err, fallbackMsg) {
+  console.error(fallbackMsg, err.code || "", err.message);
+  if (err.code === "ER_NO_SUCH_TABLE" || /doesn't exist/i.test(err.message || "")) {
+    return res.status(503).json({
+      code: "NEEDS_MIGRATION",
+      error: "الجداول الجديدة غير مُنشأة بعد في قاعدة البيانات. افتح «نظرة عامة وQA» في الأدمن واضغط زر «تهيئة قاعدة البيانات (Migration)».",
+    });
+  }
+  return res.status(500).json({ error: `${fallbackMsg}: ${err.message || err.code || ""}`.trim() });
+}
+
 function formatBranch(r) {
   return {
     ...r,
@@ -396,13 +407,19 @@ exports.createClient = async (req, res) => {
     res.status(201).json({ success: true, id });
   } catch (err) {
     if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "العميل موجود بالفعل." });
-    res.status(500).json({ error: "فشل إضافة العميل" });
+    return handleDbError(res, err, "فشل إضافة العميل");
   }
 };
 
 exports.updateClient = async (req, res) => {
   try {
     const { id } = req.params;
+    if (String(id).startsWith("seed-")) {
+      return res.status(503).json({
+        code: "NEEDS_MIGRATION",
+        error: "هذه بيانات عرض مؤقتة لأن جدول العملاء لم يُنشأ بعد. اضغط «تهيئة قاعدة البيانات (Migration)» من تبويب «نظرة عامة وQA» أولاً ثم حاول مرة أخرى.",
+      });
+    }
     const c = req.body || {};
     await db.query(
       `UPDATE clients SET name=?, logo_url=?, sector=?, website_url=?, is_published=?, sort_order=? WHERE id=?`,
@@ -410,8 +427,8 @@ exports.updateClient = async (req, res) => {
     );
     await logAudit(req, { action: "update", entityType: "client", entityId: id });
     res.json({ success: true });
-  } catch {
-    res.status(500).json({ error: "فشل تعديل العميل" });
+  } catch (err) {
+    return handleDbError(res, err, "فشل تعديل العميل");
   }
 };
 
@@ -420,8 +437,8 @@ exports.deleteClient = async (req, res) => {
     await db.query("DELETE FROM clients WHERE id = ?", [req.params.id]);
     await logAudit(req, { action: "delete", entityType: "client", entityId: req.params.id });
     res.json({ success: true });
-  } catch {
-    res.status(500).json({ error: "فشل حذف العميل" });
+  } catch (err) {
+    return handleDbError(res, err, "فشل حذف العميل");
   }
 };
 

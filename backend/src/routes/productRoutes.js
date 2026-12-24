@@ -43,8 +43,14 @@ router.post("/:id/view",           ctrl.incrementViews);
 // Direct ImageKit signed upload params (avoids Vercel 4.5MB request body limit)
 router.get("/imagekit-auth", adminAuth, (req, res) => {
   try {
-    if (!process.env.IMAGEKIT_PUBLIC_KEY || !process.env.IMAGEKIT_PRIVATE_KEY || !process.env.IMAGEKIT_URL_ENDPOINT) {
-      return res.status(500).json({ error: "ImageKit is not configured on the server" });
+    const missing = ["IMAGEKIT_PUBLIC_KEY", "IMAGEKIT_PRIVATE_KEY", "IMAGEKIT_URL_ENDPOINT"].filter(
+      (k) => !process.env[k] || !String(process.env[k]).trim()
+    );
+    if (missing.length > 0) {
+      return res.status(503).json({
+        error: `متغيرات ImageKit غير مضبوطة على السيرفر: ${missing.join(", ")}`,
+        missing,
+      });
     }
     const authParams = imagekit.getAuthenticationParameters();
     res.json({
@@ -54,7 +60,7 @@ router.get("/imagekit-auth", adminAuth, (req, res) => {
     });
   } catch (err) {
     console.error("ImageKit auth error:", err.message);
-    res.status(500).json({ error: "Failed to generate upload signature" });
+    res.status(500).json({ error: `فشل توليد توقيع الرفع: ${err.message}` });
   }
 });
 
