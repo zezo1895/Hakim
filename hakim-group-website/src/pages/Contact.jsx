@@ -5,9 +5,11 @@ import { Phone, Mail, MapPin, MessageCircle, Send, Clock } from "lucide-react";
 import { Helmet } from "react-helmet-async";
 import BranchesMap from "../components/BranchesMap";
 import { useSiteSettings } from "../context/SiteSettingsContext";
+import { useLanguage } from "../context/LanguageContext";
 
 export default function Contact() {
   const { settings, buildWhatsAppUrl } = useSiteSettings();
+  const { isEn, t } = useLanguage();
   const [form, setForm] = useState({ name: "", company: "", phone: "", message: "" });
   const [sent, setSent] = useState(false);
 
@@ -27,7 +29,7 @@ export default function Contact() {
     "w-full px-4 py-3 rounded-xl border border-gray-200 text-sm text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-brand-blue/30 focus:border-brand-blue transition-all bg-white";
 
   return (
-    <div dir="rtl" className="pt-20 min-h-screen bg-gray-50">
+    <div dir={isEn ? "ltr" : "rtl"} className="pt-20 min-h-screen bg-gray-50">
       <Helmet>
         <title>تواصل مع {settings.brand_name_ar} | خريطة الفروع وأرقام المبيعات</title>
         <meta
@@ -70,10 +72,10 @@ export default function Contact() {
           animate={{ opacity: 1, y: 0 }}
           className="text-3xl sm:text-4xl font-black mb-3"
         >
-          تواصل معنا
+          {t("تواصل معنا", "Contact Us")}
         </motion.h1>
         <p className="text-blue-200 text-sm max-w-md mx-auto">
-          {settings.working_hours_ar}
+          {isEn ? (settings.working_hours_en || settings.working_hours_ar) : settings.working_hours_ar}
         </p>
       </section>
 
@@ -83,15 +85,15 @@ export default function Contact() {
 
           {/* Contact info (Single Source of Truth) */}
           <div className="space-y-4">
-            <h2 className="text-xl font-bold text-gray-800 mb-5">معلومات التواصل الرسمية</h2>
+            <h2 className="text-xl font-bold text-gray-800 mb-5">{t("معلومات التواصل الرسمية", "Official Contact Info")}</h2>
 
             <div className="card p-5 flex items-start gap-4 bg-white rounded-2xl border border-slate-100 shadow-sm">
               <div className="w-10 h-10 rounded-xl bg-blue-50 flex items-center justify-center shrink-0">
                 <MapPin size={20} className="text-brand-blue" />
               </div>
               <div>
-                <p className="text-xs text-gray-400 mb-0.5">المقر الرئيسي</p>
-                <p className="text-gray-800 font-semibold text-sm">{settings.hq_address_ar}</p>
+                <p className="text-xs text-gray-400 mb-0.5">{t("المقر الرئيسي", "Headquarters")}</p>
+                <p className="text-gray-800 font-semibold text-sm">{isEn ? (settings.hq_address_en || settings.hq_address_ar) : settings.hq_address_ar}</p>
               </div>
             </div>
 
@@ -100,7 +102,7 @@ export default function Contact() {
                 <Phone size={20} className="text-brand-blue" />
               </div>
               <div>
-                <p className="text-xs text-gray-400 mb-0.5">الخط الموحد والمبيعات</p>
+                <p className="text-xs text-gray-400 mb-0.5">{t("الخط الموحد والمبيعات", "Sales Hotline")}</p>
                 <a href={telHref} className="text-gray-800 hover:text-brand-blue font-semibold text-sm font-mono inline-block" dir="ltr">
                   {settings.hotline_mobile}
                 </a>
@@ -112,7 +114,7 @@ export default function Contact() {
                 <Mail size={20} className="text-brand-blue" />
               </div>
               <div>
-                <p className="text-xs text-gray-400 mb-0.5">البريد الإلكتروني</p>
+                <p className="text-xs text-gray-400 mb-0.5">{t("البريد الإلكتروني", "Email")}</p>
                 <a href={`mailto:${settings.email}`} className="text-gray-800 hover:text-brand-blue font-semibold text-sm inline-block" dir="ltr">
                   {settings.email}
                 </a>
@@ -124,8 +126,8 @@ export default function Contact() {
                 <Clock size={20} className="text-brand-blue" />
               </div>
               <div>
-                <p className="text-xs text-gray-400 mb-0.5">مواعيد عمل الإدارة</p>
-                <p className="text-gray-800 font-semibold text-sm">{settings.working_hours_ar}</p>
+                <p className="text-xs text-gray-400 mb-0.5">{t("مواعيد عمل الإدارة", "Working Hours")}</p>
+                <p className="text-gray-800 font-semibold text-sm">{isEn ? (settings.working_hours_en || settings.working_hours_ar) : settings.working_hours_ar}</p>
               </div>
             </div>
 
@@ -140,14 +142,14 @@ export default function Contact() {
             >
               <MessageCircle size={20} />
               <span>
-                واتساب المبيعات الموحد — <span dir="ltr" className="font-mono">{settings.hotline_mobile}</span>
+                {t("واتساب المبيعات الموحد", "Sales WhatsApp")} — <span dir="ltr" className="font-mono">{settings.hotline_mobile}</span>
               </span>
             </motion.a>
           </div>
 
           {/* Contact form */}
           <div className="card p-7 bg-white rounded-2xl border border-slate-100 shadow-sm">
-            <h2 className="text-xl font-bold text-gray-800 mb-6">أرسل رسالة فورية</h2>
+            <h2 className="text-xl font-bold text-gray-800 mb-6">{t("أرسل رسالة فورية", "Send a Quick Message")}</h2>
 
             {sent ? (
               <motion.div
@@ -158,44 +160,44 @@ export default function Contact() {
                 <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mb-4">
                   <Send size={28} className="text-brand-green" />
                 </div>
-                <h3 className="font-bold text-gray-800 mb-2">تم تجهيز الرسالة!</h3>
-                <p className="text-gray-400 text-sm mb-4">سيتواصل معك فريقنا في أقرب وقت.</p>
+                <h3 className="font-bold text-gray-800 mb-2">{t("تم تجهيز الرسالة!", "Message ready!")}</h3>
+                <p className="text-gray-400 text-sm mb-4">{t("سيتواصل معك فريقنا في أقرب وقت.", "Our team will reply shortly.")}</p>
                 <button
                   type="button"
                   onClick={() => setSent(false)}
                   className="text-xs font-bold text-brand-blue hover:underline"
                 >
-                  إرسال رسالة أخرى
+                  {t("إرسال رسالة أخرى", "Send another message")}
                 </button>
               </motion.div>
             ) : (
               <form onSubmit={submit} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1.5">الاسم</label>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1.5">{t("الاسم", "Full Name")}</label>
                     <input
                       name="name"
                       value={form.name}
                       onChange={handle}
                       required
-                      placeholder="اسمك الكامل"
+                      placeholder={t("اسمك الكامل", "Your full name")}
                       className={inputClass}
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-gray-500 mb-1.5">الشركة</label>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1.5">{t("الشركة", "Company")}</label>
                     <input
                       name="company"
                       value={form.company}
                       onChange={handle}
-                      placeholder="اسم شركتك"
+                      placeholder={t("اسم شركتك", "Company name")}
                       className={inputClass}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-500 mb-1.5">رقم الهاتف</label>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1.5">{t("رقم الهاتف", "Phone Number")}</label>
                   <input
                     name="phone"
                     value={form.phone}
@@ -203,19 +205,19 @@ export default function Contact() {
                     required
                     dir="ltr"
                     placeholder="01x xxxx xxxx"
-                    className={inputClass + " text-right"}
+                    className={inputClass + (isEn ? " text-left" : " text-right")}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-gray-500 mb-1.5">رسالتك</label>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1.5">{t("رسالتك", "Message")}</label>
                   <textarea
                     name="message"
                     value={form.message}
                     onChange={handle}
                     required
                     rows={4}
-                    placeholder="اكتب تفاصيل طلبك أو استفسارك..."
+                    placeholder={t("اكتب تفاصيل طلبك أو استفسارك...", "Describe your inquiry or order requirements...")}
                     className={inputClass + " resize-none"}
                   />
                 </div>
@@ -227,7 +229,7 @@ export default function Contact() {
                   className="w-full py-3.5 bg-brand-blue text-white font-bold rounded-xl hover:bg-brand-blueDark transition-colors flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Send size={16} />
-                  إرسال عبر الواتساب
+                  {t("إرسال عبر الواتساب", "Send via WhatsApp")}
                 </motion.button>
               </form>
             )}

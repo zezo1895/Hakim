@@ -4,11 +4,18 @@ import { Helmet } from "react-helmet-async";
 import { motion, AnimatePresence } from "framer-motion";
 import { Filter, X, ShieldCheck, Award, FileText, Download, ExternalLink, CheckCircle2 } from "lucide-react";
 import { API_URL } from "../config/api";
+import { useLanguage } from "../context/LanguageContext";
 
 const CATEGORY_MAP = {
   iso: "شهادات الجودة (ISO)",
   food_safety: "السلامة الغذائية",
   env_gov: "شهادات بيئية وحكومية",
+};
+const CATEGORY_EN = {
+  "الكل": "All",
+  "شهادات الجودة (ISO)": "Quality (ISO)",
+  "السلامة الغذائية": "Food Safety",
+  "شهادات بيئية وحكومية": "Gov. & Regulatory",
 };
 const ACCENTS = {
   iso: "from-brand-blue to-indigo-800",
@@ -74,7 +81,7 @@ const certificates = [
   },
 ];
 
-function CertificateVisual({ cert, large = false }) {
+function CertificateVisual({ cert, large = false, isEn = false }) {
   return (
     <div
       className={`relative w-full h-full bg-gradient-to-br ${cert.accent} text-white flex flex-col items-center justify-center overflow-hidden ${large ? "p-10" : "p-6"}`}
@@ -96,14 +103,14 @@ function CertificateVisual({ cert, large = false }) {
         </span>
         <span className="mt-1.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-[11px] font-bold">
           <CheckCircle2 size={12} />
-          شهادة رسمية معتمدة · PDF
+          {isEn ? "Official Certificate · PDF" : "شهادة رسمية معتمدة · PDF"}
         </span>
       </div>
     </div>
   );
 }
 
-function CertCard({ c, onOpen, index }) {
+function CertCard({ c, onOpen, index, isEn }) {
   return (
     <motion.div
       layout
@@ -120,16 +127,16 @@ function CertCard({ c, onOpen, index }) {
         aria-label={`عرض تفاصيل ${c.title}`}
         className="relative aspect-[4/3] w-full overflow-hidden text-right cursor-pointer"
       >
-        <CertificateVisual cert={c} />
+        <CertificateVisual cert={c} isEn={isEn} />
       </button>
 
-      <div dir="rtl" className="p-5 flex flex-col flex-1">
+      <div dir={isEn ? "ltr" : "rtl"} className="p-5 flex flex-col flex-1">
         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-50 text-brand-blue text-[11px] font-semibold mb-3 w-fit">
           <ShieldCheck size={11} />
-          {c.cat}
+          {isEn ? (CATEGORY_EN[c.cat] || c.cat) : c.cat}
         </span>
-        <h3 className="text-gray-800 font-bold text-base mb-0.5">{c.title}</h3>
-        <p className="text-brand-green text-xs font-semibold mb-2">{c.subtitle}</p>
+        <h3 className="text-gray-800 font-bold text-base mb-0.5">{isEn ? (c.subtitle || c.title) : c.title}</h3>
+        <p className="text-brand-green text-xs font-semibold mb-2">{isEn ? c.code : c.subtitle}</p>
         <p className="text-gray-500 text-xs leading-relaxed mb-4 flex-1">{c.description}</p>
 
         <div className="flex items-center justify-between gap-2 pt-3 border-t border-gray-100 mt-auto">
@@ -139,7 +146,7 @@ function CertCard({ c, onOpen, index }) {
             className="inline-flex items-center gap-1.5 text-xs font-bold text-brand-blue hover:underline"
           >
             <FileText size={14} />
-            <span>معاينة التفاصيل</span>
+            <span>{isEn ? "View Details" : "معاينة التفاصيل"}</span>
           </button>
           <a
             href={c.pdfUrl}
@@ -158,6 +165,7 @@ function CertCard({ c, onOpen, index }) {
 }
 
 export default function Certificates() {
+  const { isEn, t } = useLanguage();
   const [active, setActive] = useState("الكل");
   const [selected, setSelected] = useState(null);
   const [certs, setCerts] = useState(certificates);
@@ -191,7 +199,7 @@ export default function Certificates() {
     active === "الكل" ? certs : certs.filter((c) => c.cat === active);
 
   return (
-    <div dir="rtl" className="pt-20 min-h-screen bg-gray-50">
+    <div dir={isEn ? "ltr" : "rtl"} className="pt-20 min-h-screen bg-gray-50">
       <Helmet>
         <title>شهادات الاعتماد والجودة الدولية | مجموعة حكيم</title>
         <meta
@@ -210,17 +218,19 @@ export default function Certificates() {
           initial={{ opacity: 0 }} animate={{ opacity: 1 }}
           className="inline-block px-4 py-1 rounded-full bg-white/10 text-xs font-bold mb-4"
         >
-          ثقة موثّقة
+          {t("ثقة موثّقة", "Verified Compliance")}
         </motion.span>
         <motion.h1
           initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
           className="text-3xl sm:text-4xl font-black mb-3"
         >
-          شهاداتنا واعتماداتنا الرسمية
+          {t("شهاداتنا واعتماداتنا الرسمية", "Official Certificates & Approvals")}
         </motion.h1>
         <p className="text-blue-200 text-sm max-w-lg mx-auto">
-          مجموعة الشهادات والاعتمادات الدولية والمحلية الرسمية التي تؤكد التزام مجموعة حكيم
-          بأعلى معايير الجودة وسلامة الغذاء في كل خطوط الإنتاج.
+          {t(
+            "مجموعة الشهادات والاعتمادات الدولية والمحلية الرسمية التي تؤكد التزام مجموعة حكيم بأعلى معايير الجودة وسلامة الغذاء في كل خطوط الإنتاج.",
+            "International and national certifications confirming Hakim Group's commitment to quality and food safety across every production line."
+          )}
         </p>
       </section>
 
@@ -242,7 +252,7 @@ export default function Certificates() {
                     : "bg-white text-gray-600 border border-gray-200 hover:border-brand-blue hover:text-brand-blue"
                 }`}
               >
-                {c}
+                {isEn ? (CATEGORY_EN[c] || c) : c}
               </motion.button>
             ))}
           </div>
@@ -251,14 +261,14 @@ export default function Certificates() {
           <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <AnimatePresence>
               {filtered.map((c, i) => (
-                <CertCard key={c.id} c={c} onOpen={setSelected} index={i} />
+                <CertCard key={c.id} c={c} onOpen={setSelected} index={i} isEn={isEn} />
               ))}
             </AnimatePresence>
           </motion.div>
 
           {filtered.length === 0 && (
             <p className="text-center text-gray-400 text-sm mt-10">
-              لا توجد شهادات في هذا التصنيف حالياً.
+              {t("لا توجد شهادات في هذا التصنيف حالياً.", "No certificates in this category yet.")}
             </p>
           )}
         </div>

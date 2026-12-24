@@ -19,6 +19,7 @@ import { Helmet } from "react-helmet-async";
 import Loader from "../components/Loader";
 import ProductSkeleton from "../components/ProductSkeleton";
 import AluminiumCardViewer3D from "../components/AluminiumCardViewer3D";
+import { useLanguage } from "../context/LanguageContext";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 const ITEMS_PER_PAGE = 12;
@@ -27,6 +28,7 @@ import { isAluminiumProduct } from "../data/aluminiumProfiles";
 export { isAluminiumProduct };
 
 export default function AluminiumCatalog() {
+  const { isEn, t, pick } = useLanguage();
   const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -155,7 +157,7 @@ export default function AluminiumCatalog() {
 
   if (loading) {
     return (
-      <div dir="rtl" className="pt-28 pb-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto min-h-screen">
+      <div dir={isEn ? "ltr" : "rtl"} className="pt-28 pb-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto min-h-screen">
         <div className="h-8 w-64 rounded-xl bg-slate-200 animate-pulse mx-auto mb-8" />
         <ProductSkeleton count={8} cols="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" />
       </div>
@@ -163,7 +165,7 @@ export default function AluminiumCatalog() {
   }
 
   return (
-    <div dir="rtl" className="pt-20 min-h-screen bg-[#f8fafc]">
+    <div dir={isEn ? "ltr" : "rtl"} className="pt-20 min-h-screen bg-[#f8fafc] dark:bg-slate-950">
       <Helmet>
         <title>كتالوج قطاعات وبروفيلات الألومنيوم 3D | مجموعة حكيم</title>
         <meta
@@ -182,28 +184,31 @@ export default function AluminiumCatalog() {
         <div className="max-w-4xl mx-auto text-center">
           <span className="section-badge inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-brand-blue text-xs font-bold mb-4">
             <Box size={14} />
-            معاينة هندسية 3D تفاعلية
+            {t("معاينة هندسية 3D تفاعلية", "Interactive 3D CAD Viewer")}
           </span>
           <h1 className="text-3xl sm:text-4xl md:text-5xl font-black text-slate-900 mb-4 tracking-tight">
-            كتالوج قطاعات وبروفيلات الألومنيوم
+            {t("كتالوج قطاعات وبروفيلات الألومنيوم", "Aluminium Profiles Catalog")}
           </h1>
           <p className="text-slate-600 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-            استعرض بروفيلات الألومنيوم المعمارية والصناعية بدقة فائقة حسب الأنظمة (أبواب وشبابيك، واجهات، مطابخ، قطاعات إنشائية). اضغط على أي قطاع للدخول في وضع المعاينة ثلاثية الأبعاد (3D)، فحص الأبعاد بالملليمتر وتغيير ألوان وتشطيبات الأكسدة.
+            {t(
+              "استعرض بروفيلات الألومنيوم المعمارية والصناعية بدقة فائقة حسب الأنظمة (أبواب وشبابيك، واجهات، مطابخ، قطاعات إنشائية). اضغط على أي قطاع للدخول في وضع المعاينة ثلاثية الأبعاد (3D)، فحص الأبعاد بالملليمتر وتغيير ألوان وتشطيبات الأكسدة.",
+              "Explore architectural and industrial aluminium profiles by system (doors & windows, curtain walls, kitchens, structural). Open any profile in interactive 3D to inspect dimensions in mm and test 265 RAL & anodized finishes."
+            )}
           </p>
-          <div className="mt-4 flex items-center justify-center gap-4 text-xs font-semibold text-slate-500">
+          <div className="mt-4 flex items-center justify-center gap-4 text-xs font-semibold text-slate-500 flex-wrap">
             <span className="flex items-center gap-1">
               <CheckCircle2 size={14} className="text-emerald-500" />
-              {products.length} قطاع متاح
+              {products.length} {t("قطاع متاح", "profiles available")}
             </span>
             <span>•</span>
             <span className="flex items-center gap-1">
               <Layers size={14} className="text-brand-blue" />
-              {allCategories.length} تصنيفات وأنظمة
+              {allCategories.length} {t("تصنيفات وأنظمة", "systems")}
             </span>
             <span>•</span>
             <span className="flex items-center gap-1">
               <Box size={14} className="text-brand-blue" />
-              دعم ملفات CAD بصيغة GLB
+              {t("دعم ملفات CAD بصيغة GLB", "GLB 3D CAD support")}
             </span>
           </div>
 
@@ -214,7 +219,7 @@ export default function AluminiumCatalog() {
               className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-brand-blue hover:bg-brand-blueDark text-white text-xs sm:text-sm font-bold shadow-sm transition-all"
             >
               <Download size={16} />
-              <span>تحميل كتالوج قطاعات الألومنيوم الهندسية (PDF)</span>
+              <span>{t("تحميل كتالوج قطاعات الألومنيوم الهندسية (PDF)", "Download Aluminium Profiles Catalog (PDF)")}</span>
             </a>
           </div>
         </div>
@@ -370,8 +375,8 @@ export default function AluminiumCatalog() {
 
                         {/* Card Footer CTA */}
                         <div className="mt-auto pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-brand-blue">
-                          <span>{hasModel ? "معاينة هندسية وتغيير الألوان 3D" : "عرض التفاصيل"}</span>
-                          <ArrowLeft size={14} className="transition-transform group-hover:-translate-x-1" />
+                          <span>{hasModel ? t("معاينة هندسية وتغيير الألوان 3D", "3D CAD View & Finishes") : t("عرض التفاصيل", "View Details")}</span>
+                          <ArrowLeft size={14} className={`transition-transform ${isEn ? "rotate-180 group-hover:translate-x-1" : "group-hover:-translate-x-1"}`} />
                         </div>
                       </div>
                     </div>
@@ -385,11 +390,14 @@ export default function AluminiumCatalog() {
             <div className="w-14 h-14 rounded-2xl bg-blue-50 text-brand-blue flex items-center justify-center mx-auto mb-4">
               <Box size={26} />
             </div>
-            <h3 className="text-lg font-bold text-slate-800 mb-1">لا توجد قطاعات مطابقة</h3>
+            <h3 className="text-lg font-bold text-slate-800 mb-1">{t("لا توجد قطاعات مطابقة", "No matching profiles")}</h3>
             <p className="text-sm text-slate-400 mb-5">
-              لم نتمكن من العثور على قطاع ألومنيوم يطابق بحثك الحالي
-              {selectedCategory !== "الكل" ? ` في تصنيف "${selectedCategory}"` : ""}
-              {searchTerm ? ` للبحث "${searchTerm}"` : ""}.
+              {t(
+                "لم نتمكن من العثور على قطاع ألومنيوم يطابق بحثك الحالي",
+                "We couldn't find any aluminium profile matching your current search"
+              )}
+              {selectedCategory !== "الكل" ? (isEn ? ` in "${selectedCategory}"` : ` في تصنيف "${selectedCategory}"`) : ""}
+              {searchTerm ? (isEn ? ` for "${searchTerm}"` : ` للبحث "${searchTerm}"`) : ""}.
             </p>
             <button
               type="button"
@@ -399,7 +407,7 @@ export default function AluminiumCatalog() {
               }}
               className="px-5 py-2.5 bg-brand-blue text-white rounded-xl text-xs font-bold shadow hover:opacity-90 transition-opacity"
             >
-              عرض جميع القطاعات
+              {t("عرض جميع القطاعات", "Show all profiles")}
             </button>
           </div>
         )}

@@ -27,6 +27,7 @@ import { HelmetProvider } from "react-helmet-async";
 import { QuoteProvider } from "./context/QuoteContext";
 import { SiteSettingsProvider } from "./context/SiteSettingsContext";
 import { LanguageProvider, useLanguage } from "./context/LanguageContext";
+import { ThemeProvider } from "./context/ThemeContext";
 import QuoteCart from "./components/QuoteCart";    
 import AIChatBot from "./components/AIChatBot";
 
@@ -52,7 +53,7 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col font-arabic" dir={isEn ? "ltr" : "rtl"}>
+    <div className="min-h-screen flex flex-col font-arabic bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-300" dir={isEn ? "ltr" : "rtl"}>
       <Navbar />
       <main className="flex-1">
         <AnimatePresence mode="wait" initial={false}>
@@ -86,16 +87,18 @@ function AppShell() {
 export default function App() {
   return (
     <HelmetProvider>
-      <LanguageProvider>
-        <SiteSettingsProvider>
-          <QuoteProvider>
-            <BrowserRouter>
-              <ScrollToTop />
-              <AppShell />
-            </BrowserRouter>
-          </QuoteProvider>
-        </SiteSettingsProvider>
-      </LanguageProvider>
+      <ThemeProvider>
+        <LanguageProvider>
+          <SiteSettingsProvider>
+            <QuoteProvider>
+              <BrowserRouter>
+                <ScrollToTop />
+                <AppShell />
+              </BrowserRouter>
+            </QuoteProvider>
+          </SiteSettingsProvider>
+        </LanguageProvider>
+      </ThemeProvider>
     </HelmetProvider>
   );
 }

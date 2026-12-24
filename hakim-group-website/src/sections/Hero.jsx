@@ -14,15 +14,21 @@ import {
 } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useSiteSettings } from "../context/SiteSettingsContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const SLIDES = [
   {
     id: "packaging",
     tag: "قطاع التعبئة والتغليف · PACKAGING SOLUTIONS",
+    tagEn: "PACKAGING SOLUTIONS · FOOD GRADE",
     sector: "العبوات ومواد التعبئة",
+    sectorEn: "Packaging Products",
     title: "حلول متكاملة للعبوات البلاستيكية ومواد التعبئة والتغليف",
+    titleEn: "Complete Solutions for Plastic Packaging & Food Containers",
     desc: "تصنيع وتوريد تشكيلة متكاملة من العبوات البلاستيكية، حاويات الأغذية، وحلول الكرتون ومواد التعبئة والتغليف لتلبية احتياجات كبرى شركات الأغذية والمصانع والموزعين.",
+    descEn: "Manufacturing and supplying a full range of plastic packaging, food containers, foam, and paper/kraft solutions for leading F&B brands, factories, and distributors.",
     highlight: "خامات غذائية وصناعية معتمدة وتوريد مباشر بأعلى جودة",
+    highlightEn: "Certified food-grade materials with direct factory supply",
     image: "/hero-plastic-rv.jpg",
     fallbackImage: "/Generated Image October 13, 2026 - 3_49PM.jpg",
     categoryLink: "/products",
@@ -30,10 +36,15 @@ const SLIDES = [
   {
     id: "pipes",
     tag: "قطاع شبكات البنية التحتية · PIPES & FITTINGS",
+    tagEn: "PIPES & FITTINGS · INFRASTRUCTURE",
     sector: "مواسير وشبكات",
+    sectorEn: "Pipes & Networks",
     title: "أنظمة مواسير الـ PVC والـ HDPE للمشروعات الكبرى",
+    titleEn: "PVC & HDPE Pipe Systems for Major Projects",
     desc: "خطوط سحب وبثق عملاقة لإنتاج مواسير مياه الشرب، الصرف الصحي، وشبكات الري الزراعي المتطورة، مصنعة وفق أعلى المواصفات القياسية للجودة والمتانة.",
+    descEn: "High-capacity extrusion lines producing potable water, drainage, and irrigation pipes engineered to international durability standards.",
     highlight: "معتمدة ومطابقة لمواصفات المشروعات القومية والبنية التحتية",
+    highlightEn: "Certified for national infrastructure and agricultural projects",
     image: "/hero-pipes-line.jpg",
     fallbackImage: "/Generated Image October 13, 2026 - 3_47PM.jpg",
     categoryLink: "/products?category=%D9%85%D9%88%D8%A7%D8%B3%D9%8A%D8%B1",
@@ -41,10 +52,15 @@ const SLIDES = [
   {
     id: "aluminium",
     tag: "قطاع سحب وتشكيل الألومنيوم · ALUMINIUM EXTRUSION",
+    tagEn: "ALUMINIUM EXTRUSION · ARCHITECTURAL",
     sector: "قطاعات الألومنيوم",
+    sectorEn: "Aluminium Profiles",
     title: "مكابس بثق وتشكيل قطاعات الألومنيوم المعمارية والصناعية",
+    titleEn: "Architectural & Industrial Aluminium Extrusion Presses",
     desc: "أفران صهر ومكابس هيدروليكية ثقيلة لتوريد قطاعات الألومنيوم عالية المتانة لواجهات الأبراج، الإنشاءات الحديثة، والتشغيل الصناعي الدقيق.",
+    descEn: "Heavy hydraulic extrusion presses delivering high-strength aluminium profiles for facades, modern construction, and precision industry.",
     highlight: "سبائك 6063 معتمدة مع معالجة حرارية وتشكيلة 265 تشطيب RAL وأكسدة",
+    highlightEn: "Certified 6063 alloy with heat treatment & 265 RAL/anodized finishes",
     image: "/hero-aluminium-press.jpg",
     fallbackImage: "/Generated Image October 13, 2026 - 3_42PM.jpg",
     categoryLink: "/aluminium",
@@ -55,6 +71,7 @@ const AUTOPLAY_INTERVAL = 6000;
 
 export default function Hero() {
   const { settings, buildWhatsAppUrl } = useSiteSettings();
+  const { isEn, t } = useLanguage();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isHovered, setIsHovered] = useState(false);
@@ -62,7 +79,11 @@ export default function Hero() {
   const timerRef = useRef(null);
 
   const currentSlide = SLIDES[currentIndex];
-  const whatsappHref = buildWhatsAppUrl(`أريد طلب تسعير جملة لمنتجات ${currentSlide.sector} من مجموعة حكيم`);
+  const whatsappHref = buildWhatsAppUrl(
+    isEn
+      ? `I would like a wholesale quote for ${currentSlide.sectorEn} from Hakim Group`
+      : `أريد طلب تسعير جملة لمنتجات ${currentSlide.sector} من مجموعة حكيم`
+  );
 
   useEffect(() => {
     if (isPlaying && !isHovered) {
@@ -89,7 +110,7 @@ export default function Hero() {
 
   return (
     <section
-      dir="rtl"
+      dir={isEn ? "ltr" : "rtl"}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className="relative min-h-[86vh] sm:min-h-[92vh] lg:min-h-[95vh] flex items-center overflow-hidden bg-slate-950 pt-28 pb-32 sm:pb-36 select-none"
@@ -123,7 +144,7 @@ export default function Hero() {
 
           {/* Strong mobile contrast overlay (390×844) + directional Siemens-style desktop overlay */}
           <div className="absolute inset-0 bg-slate-950/70 sm:bg-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-slate-950/55 sm:bg-gradient-to-l sm:from-slate-950/95 sm:via-slate-950/75 sm:to-slate-950/20" />
+          <div className={`absolute inset-0 bg-gradient-to-t from-slate-950/95 via-slate-950/60 to-slate-950/55 ${isEn ? "sm:bg-gradient-to-r" : "sm:bg-gradient-to-l"} sm:from-slate-950/95 sm:via-slate-950/75 sm:to-slate-950/20`} />
           <div className="absolute inset-0 hidden sm:block bg-gradient-to-t from-slate-950/85 via-transparent to-slate-950/40" />
 
           {/* Subtle engineering grid */}
@@ -151,23 +172,23 @@ export default function Hero() {
               {/* Category Tag */}
               <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/70 backdrop-blur-md border border-white/20 text-emerald-300 mb-4 text-[11px] sm:text-sm font-semibold tracking-wide max-w-full">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-                <span className="truncate">{currentSlide.tag}</span>
+                <span className="truncate">{isEn ? currentSlide.tagEn : currentSlide.tag}</span>
               </div>
 
               {/* Headline */}
               <h1 className="text-2xl sm:text-5xl lg:text-6xl font-black text-white leading-[1.2] tracking-tight mb-4 sm:mb-5 drop-shadow">
-                {currentSlide.title}
+                {isEn ? currentSlide.titleEn : currentSlide.title}
               </h1>
 
               {/* Description */}
               <p className="text-slate-100 text-sm sm:text-lg md:text-xl leading-relaxed mb-5 sm:mb-6 font-normal max-w-2xl">
-                {currentSlide.desc}
+                {isEn ? currentSlide.descEn : currentSlide.desc}
               </p>
 
               {/* Highlight */}
               <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-200 font-medium mb-7">
                 <ShieldCheck size={17} className="text-emerald-400 shrink-0" />
-                <span>{currentSlide.highlight}</span>
+                <span>{isEn ? currentSlide.highlightEn : currentSlide.highlight}</span>
               </div>
 
               {/* Synchronized CTAs */}
@@ -181,15 +202,15 @@ export default function Hero() {
                   className="inline-flex items-center gap-2 px-5 py-3 sm:px-6 sm:py-3.5 bg-brand-green hover:bg-brand-greenDark text-white font-bold text-sm sm:text-base rounded-xl shadow-lg shadow-brand-green/25 transition-all duration-200"
                 >
                   <MessageCircle size={19} className="shrink-0" />
-                  <span>طلب عرض سعر عبر الواتساب</span>
+                  <span>{t("طلب عرض سعر عبر الواتساب", "Request Quote on WhatsApp")}</span>
                 </motion.a>
 
                 <Link
                   to={currentSlide.categoryLink}
                   className="inline-flex items-center gap-2 px-5 py-3 sm:px-6 sm:py-3.5 bg-slate-900/60 hover:bg-slate-900/80 text-white border border-white/30 backdrop-blur-md font-bold text-sm sm:text-base rounded-xl transition-all duration-200 group"
                 >
-                  <span>تصفح منتجات {currentSlide.sector}</span>
-                  <ArrowLeft size={16} className="transition-transform group-hover:-translate-x-1" />
+                  <span>{isEn ? `Explore ${currentSlide.sectorEn}` : `تصفح منتجات ${currentSlide.sector}`}</span>
+                  <ArrowLeft size={16} className={`transition-transform ${isEn ? "rotate-180 group-hover:translate-x-1" : "group-hover:-translate-x-1"}`} />
                 </Link>
               </div>
             </motion.div>
@@ -200,17 +221,17 @@ export default function Hero() {
             <div className="flex items-center gap-1.5 sm:gap-2">
               <Factory size={15} className="text-sky-300 shrink-0" />
               <span className="text-[11px] sm:text-sm font-semibold">
-                {settings.kpis?.factories || 4} مصانع رئيسية
+                {settings.kpis?.factories || 4} {t("مصانع رئيسية", "Main Factories")}
               </span>
             </div>
             <div className="flex items-center gap-1.5 sm:gap-2">
               <Award size={15} className="text-amber-300 shrink-0" />
-              <span className="text-[11px] sm:text-sm font-semibold">خبرة منذ 1975</span>
+              <span className="text-[11px] sm:text-sm font-semibold">{t("خبرة منذ 1975", "Est. 1975")}</span>
             </div>
             <div className="flex items-center gap-1.5 sm:gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               <span className="text-[11px] sm:text-sm font-semibold">
-                {settings.kpis?.branches || 31} فرعاً
+                {settings.kpis?.branches || 31} {t("فرعاً", "Branches")}
               </span>
             </div>
           </div>

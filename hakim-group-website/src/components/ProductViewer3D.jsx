@@ -441,7 +441,7 @@ export default function ProductViewer3D({
         const framingDim = Math.max(dimSize.x, dimSize.y, dimSize.z, maxDim);
         const fov = camera.fov * (Math.PI / 180);
         const fitDistance = (framingDim / 2) / Math.tan(fov / 2);
-        const targetDistance = fitDistance * 1.18;
+        const targetDistance = fitDistance * 1.38;
         const dir = new THREE.Vector3(0.68, 0.45, 0.85).normalize();
         camera.position.copy(dir.multiplyScalar(targetDistance));
         const dimCenter = dimBox.getCenter(new THREE.Vector3());

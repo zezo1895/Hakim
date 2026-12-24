@@ -19,18 +19,19 @@ const values = [
 ];
 
 const DEFAULT_TIMELINE = [
-  { year: "1975", desc_ar: "التأسيس في مصر: بدء تصنيع بلاستيك البوليستيرين (PS) لخدمة السوق المحلي تحت اسم حكيم مصر باكو." },
-  { year: "1985", desc_ar: "توسعة خطوط الإنتاج وتطوير القدرات الصناعية." },
-  { year: "1995", desc_ar: "دخول قطاعات صناعية جديدة لتغطية احتياجات السوق." },
-  { year: "2000", desc_ar: "توسع شبكة الفروع وبدء التصدير للأسواق الإقليمية." },
-  { year: "2010", desc_ar: "تحديث المصانع ورفع الطاقة الإنتاجية بالعاشر من رمضان." },
-  { year: "2020", desc_ar: "الاعتمادات الدولية والتوسع الحديث في الألومنيوم والتغليف." },
+  { year: "1975", desc_ar: "التأسيس في مصر: بدء تصنيع بلاستيك البوليستيرين (PS) لخدمة السوق المحلي تحت اسم حكيم مصر باكو.", desc_en: "Founded in Egypt: launched polystyrene (PS) manufacturing under Hakim Misr Paco." },
+  { year: "1985", desc_ar: "توسعة خطوط الإنتاج وتطوير القدرات الصناعية.", desc_en: "Expanded production lines and industrial manufacturing capabilities." },
+  { year: "1995", desc_ar: "دخول قطاعات صناعية جديدة لتغطية احتياجات السوق.", desc_en: "Entered new industrial sectors to serve broader market demand." },
+  { year: "2000", desc_ar: "توسع شبكة الفروع وبدء التصدير للأسواق الإقليمية.", desc_en: "Expanded branch network and initiated regional export operations." },
+  { year: "2010", desc_ar: "تحديث المصانع ورفع الطاقة الإنتاجية بالعاشر من رمضان.", desc_en: "Modernized factories and scaled output in 10th of Ramadan City." },
+  { year: "2020", desc_ar: "الاعتمادات الدولية والتوسع الحديث في الألومنيوم والتغليف.", desc_en: "Achieved global certifications and expanded into aluminium & advanced packaging." },
 ];
 
 const DEFAULT_FOUNDERS = {
   ar: "الجودة ليست مجرد قسم داخل المصنع — إنها الأساس الذي نبني عليه كل منتج. نصنّع بهدف، نُسلّم بانضباط، وننمو بثقة عملائنا.",
   en: "Quality is not a department — it is the foundation of everything we produce. We manufacture with purpose, deliver with discipline, and grow through trust.",
   signature: "أحمد ومحمد حكيم (Ahmed & Mohamed Hakim) — المؤسسان والمديران التنفيذيان",
+  signature_en: "Ahmed & Mohamed Hakim — Founders & Managing Directors",
 };
 
 export default function About() {
@@ -113,7 +114,7 @@ export default function About() {
           <p className="text-gray-800 text-lg sm:text-xl font-bold leading-relaxed mb-4">
             «{isEn ? founders.en : founders.ar}»
           </p>
-          <p className="text-brand-blue text-xs sm:text-sm font-bold">{founders.signature}</p>
+          <p className="text-brand-blue text-xs sm:text-sm font-bold">{isEn ? (founders.signature_en || "Ahmed & Mohamed Hakim — Founders & Managing Directors") : founders.signature}</p>
         </div>
       </section>
 
@@ -129,8 +130,8 @@ export default function About() {
             <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} onClick={() => setSelectedImg(chairmanWithMinister)} className="relative aspect-[4/3] w-full rounded-3xl overflow-hidden shadow-2xl cursor-pointer group bg-gray-50">
               <img src={chairmanWithMinister} alt="المهندس أحمد عبد الحكيم هاشم مع وزير العمل" className="absolute inset-0 w-full h-full object-cover object-center group-hover:scale-[1.02] transition-transform duration-500" />
               <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 via-black/50 to-transparent p-6 sm:p-8">
-                <h3 className="text-white text-2xl font-bold mb-1">المهندس أحمد عبد الحكيم هاشم</h3>
-                <p className="text-blue-200 text-sm font-medium">مع معالي وزير العمل محمد جبران</p>
+                <h3 className="text-white text-2xl font-bold mb-1">{t("المهندس أحمد عبد الحكيم هاشم", "Eng. Ahmed Abdel Hakim Hashem")}</h3>
+                <p className="text-blue-200 text-sm font-medium">{t("مع معالي وزير العمل محمد جبران", "With H.E. Minister of Labor Mohamed Gebran")}</p>
               </div>
             </motion.div>
 
@@ -163,7 +164,7 @@ export default function About() {
             {timeline.map((item) => (
               <div key={item.year} className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
                 <span dir="ltr" className="text-2xl font-black font-mono text-brand-blue block mb-2">{item.year}</span>
-                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">{item.desc_ar}</p>
+                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">{isEn ? (item.desc_en || DEFAULT_TIMELINE.find((d) => d.year === String(item.year))?.desc_en || item.desc_ar) : item.desc_ar}</p>
               </div>
             ))}
           </div>

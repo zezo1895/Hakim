@@ -56,7 +56,30 @@ function formatProductSize(size) {
 }
 
 // حالة الحرارة مع الأرقام المئوية (°C)
-function TempBadge({ product }) {
+const LABEL_EN_MAP = {
+  "الكل": "All",
+  "فوم": "Foam",
+  "كرتون": "Paper / Carton",
+  "بلاستيك": "Plastic",
+  "مواسير": "Pipes",
+  "طبق": "Plate",
+  "قالب": "Tray",
+  "كوب": "Cup",
+  "غطاء": "Lid",
+  "جالون": "Gallon",
+  "سلطانية": "Bowl",
+  "علبة": "Container",
+  "ادوات مائدة": "Cutlery",
+  "مستديرة": "Round",
+  "فوم امتصاص": "Absorbent Foam",
+  "فوم عادى": "Regular Foam",
+  "ورق": "Paper",
+  "كرافت": "Kraft",
+};
+
+const translateLabel = (val, isEn) => (isEn ? LABEL_EN_MAP[val] || val : val);
+
+function TempBadge({ product, isEn = false }) {
   const temp = product?.temp || "both";
   const rangeInfo = getTempRangeInfo(product);
 
@@ -93,7 +116,7 @@ function TempBadge({ product }) {
           <Flame size={13} className="text-orange-500" />
           <Snowflake size={13} className="text-sky-500" />
         </span>
-        ساخن وبارد
+        {isEn ? "Hot & Cold" : "ساخن وبارد"}
       </span>
     );
   }
@@ -101,13 +124,13 @@ function TempBadge({ product }) {
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${isHot ? "text-orange-600" : "text-sky-600"}`}>
       {isHot ? <Flame size={14} /> : <Snowflake size={14} />}
-      {isHot ? "ساخن" : "بارد"}
+      {isHot ? (isEn ? "Hot" : "ساخن") : (isEn ? "Cold" : "بارد")}
     </span>
   );
 }
 
 // Filter row with toggle-off on second click and faded disabled state (never hides buttons / zero layout shift)
-function FilterRow({ label, options, active, onChange, displayMapper, disabled = false, isOptionDisabled }) {
+function FilterRow({ label, options, active, onChange, displayMapper, disabled = false, isOptionDisabled, isEn = false }) {
   return (
     <div className={`flex items-start gap-3 flex-wrap sm:flex-nowrap mb-4 last:mb-0 transition-opacity duration-200 ${disabled ? "opacity-40" : "opacity-100"}`}>
       <span className="text-xs font-bold text-gray-500 pt-2 shrink-0 w-24">{label}</span>
@@ -132,17 +155,17 @@ function FilterRow({ label, options, active, onChange, displayMapper, disabled =
               whileTap={optDisabled ? undefined : { scale: 0.96 }}
               className={`px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-all ${
                 optDisabled
-                  ? "bg-slate-100 text-slate-400 border border-slate-200/70 opacity-50 cursor-not-allowed"
+                  ? "bg-slate-100 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 border border-slate-200/70 dark:border-slate-700/60 opacity-50 cursor-not-allowed"
                   : isActive
                     ? "bg-brand-blue text-white shadow-sm"
-                    : "bg-white text-slate-600 border border-slate-200 hover:border-brand-blue hover:text-brand-blue cursor-pointer"
+                    : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-brand-blue hover:text-brand-blue cursor-pointer"
               }`}
             >
               {typeof opt === "object" && opt.isNumeric ? (
                 <span dir="ltr" style={{ direction: "ltr", unicodeBidi: "isolate" }} className="inline-flex items-center gap-1 font-mono whitespace-nowrap">
                   <span>{opt.mat}</span>
                   <span dir="ltr" style={{ direction: "ltr", unicodeBidi: "isolate" }}>({opt.min}</span>
-                  <span dir="rtl" className="font-sans">إلى</span>
+                  <span dir={isEn ? "ltr" : "rtl"} className="font-sans">{isEn ? "to" : "إلى"}</span>
                   <span dir="ltr" style={{ direction: "ltr", unicodeBidi: "isolate" }}>{opt.max})</span>
                 </span>
               ) : (
@@ -509,9 +532,9 @@ export default function Products() {
     normalizedSearch !== "";
 
   return (
-    <div dir="rtl" className="pt-20 min-h-screen bg-[#f8fafc]">
+    <div dir={isEn ? "ltr" : "rtl"} className="pt-20 min-h-screen bg-[#f8fafc] dark:bg-slate-950">
       <Helmet>
-        <title>{activeCategory === "الكل" ? "كتالوج المنتجات الصناعية | مجموعة حكيم" : `كتالوج ${activeCategory} | مجموعة حكيم`}</title>
+        <title>{activeCategory === "الكل" ? t("كتالوج المنتجات الصناعية | مجموعة حكيم", "Industrial Products Catalog | Hakim Group") : t(`كتالوج ${activeCategory} | مجموعة حكيم`, `${translateLabel(activeCategory, true)} Catalog | Hakim Group`)}</title>
         <meta
           name="description"
           content="تصفح جميع منتجات مجموعة حكيم الصناعية: عبوات التعبئة والتغليف، مواسير PVC & HDPE، وبروفيلات الألومنيوم مع المواصفات الفنية والمقاسات."
@@ -522,17 +545,22 @@ export default function Products() {
         <meta property="og:url" content="https://hakim-chi.vercel.app/products" />
       </Helmet>
 
-      <section className="bg-white border-b border-slate-200/80 py-14 px-4 sm:px-6 lg:px-8">
+      <section className="bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 py-14 px-4 sm:px-6 lg:px-8">
         <div className="max-w-4xl mx-auto text-center">
-          <span className="section-badge">الكتالوج الرقمي</span>
-          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 mb-3">
-            {activeCategory === "الكل" ? "كتالوج المنتجات الصناعية" : `كتالوج ${activeCategory}`}
+          <span className="section-badge">{t("الكتالوج الرقمي", "Digital Catalog")}</span>
+          <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white mb-3">
+            {activeCategory === "الكل"
+              ? t("كتالوج المنتجات الصناعية", "Industrial Products Catalog")
+              : t(`كتالوج ${activeCategory}`, `${translateLabel(activeCategory, true)} Catalog`)}
           </h1>
-          <p className="text-slate-600 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
-            تصفح منتجات مجموعة حكيم في قطاعات البلاستيك، الفوم، الكرتون، والمواسير بالمواصفات الفنية والمقاسات الكاملة.
+          <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base max-w-2xl mx-auto leading-relaxed">
+            {t(
+              "تصفح منتجات مجموعة حكيم في قطاعات البلاستيك، الفوم، الكرتون، والمواسير بالمواصفات الفنية والمقاسات الكاملة.",
+              "Explore Hakim Group products across Plastic, Foam, Paper/Carton, and Pipes with complete technical specs."
+            )}
           </p>
           <p className="text-slate-400 text-xs mt-2 font-medium">
-            {products.length} منتج متاح
+            {products.length} {t("منتج متاح", "products available")}
           </p>
         </div>
       </section>
@@ -541,21 +569,21 @@ export default function Products() {
         <div className="max-w-7xl mx-auto">
           {/* Search box */}
           <div className="relative mb-5">
-            <Search size={18} className="absolute top-1/2 -translate-y-1/2 right-4 text-gray-400" />
+            <Search size={18} className={`absolute top-1/2 -translate-y-1/2 ${isEn ? "left-4" : "right-4"} text-gray-400`} />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="ابحث باسم المنتج أو الكود..."
-              aria-label="بحث في المنتجات"
-              className="w-full bg-white border border-gray-200 rounded-2xl py-3 pr-11 pl-10 text-sm text-gray-700 focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue transition"
+              placeholder={t("ابحث باسم المنتج أو الكود...", "Search by product name or code...")}
+              aria-label={t("بحث في المنتجات", "Search products")}
+              className={`w-full bg-white dark:bg-slate-900 border border-gray-200 dark:border-slate-700 rounded-2xl py-3 ${isEn ? "pl-11 pr-10" : "pr-11 pl-10"} text-sm text-gray-700 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-blue/40 focus:border-brand-blue transition`}
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => handleSearchChange("")}
-                className="absolute top-1/2 -translate-y-1/2 left-4 text-gray-400 hover:text-gray-600"
-                aria-label="مسح البحث"
+                className={`absolute top-1/2 -translate-y-1/2 ${isEn ? "right-4" : "left-4"} text-gray-400 hover:text-gray-600`}
+                aria-label={t("مسح البحث", "Clear search")}
               >
                 <X size={16} />
               </button>
@@ -563,52 +591,59 @@ export default function Products() {
           </div>
 
           {/* Temp & Material rows show/hide per sector; ONLY Type row keeps all buttons visible with faded disabled state */}
-          <div className="bg-white border border-gray-100 rounded-2xl p-4 sm:p-5 mb-8">
+          <div className="bg-white dark:bg-slate-900 border border-gray-100 dark:border-slate-800 rounded-2xl p-4 sm:p-5 mb-8">
             <FilterRow
-              label="القطاع"
+              label={t("القطاع", "Sector")}
               options={categoriesList}
               active={activeCategory}
               onChange={handleCategoryChange}
+              displayMapper={(v) => translateLabel(v, isEn)}
+              isEn={isEn}
             />
             {!isTempRowDisabled && (
               <FilterRow
-                label="درجة الحرارة"
-                options={TEMP_OPTIONS}
+                label={t("درجة الحرارة", "Temperature")}
+                options={TEMP_OPTIONS.map((opt) => opt.value === "الكل" ? { ...opt, label: t("الكل", "All") } : opt)}
                 active={activeTemp}
                 onChange={handleTempChange}
+                isEn={isEn}
               />
             )}
             {!isMaterialRowDisabled && (
               <FilterRow
-                label="الخامة"
+                label={t("الخامة", "Material")}
                 options={["الكل", ...sectorMaterialsSet]}
                 active={activeMaterial}
                 onChange={handleMaterialChange}
+                displayMapper={(v) => translateLabel(v, isEn)}
+                isEn={isEn}
               />
             )}
             <FilterRow
-              label="النوع"
+              label={t("النوع", "Type")}
               options={typesList}
               active={activeType}
               onChange={handleTypeChange}
+              displayMapper={(v) => translateLabel(v, isEn)}
+              isEn={isEn}
               isOptionDisabled={(val) => activeCategory !== "الكل" && val !== "الكل" && !sectorTypesSet.has(val)}
             />
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 mt-4 pt-3 border-t border-gray-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-gray-500 dark:text-slate-400 mt-4 pt-3 border-t border-gray-100 dark:border-slate-800">
               <span>
-                <strong className="text-gray-800">{filtered.length}</strong> منتج مطابق
-                {activeCategory !== "الكل" && ` · ${activeCategory}`}
-                {activeMaterial !== "الكل" && ` · خامة ${activeMaterial}`}
-                {activeTemp !== "الكل" && ` · ${TEMP_OPTIONS.find((t) => t.value === activeTemp)?.label || activeTemp}`}
-                {activeType !== "الكل" && ` · ${activeType}`}
+                <strong className="text-gray-800 dark:text-white">{filtered.length}</strong> {t("منتج مطابق", "matching products")}
+                {activeCategory !== "الكل" && ` · ${translateLabel(activeCategory, isEn)}`}
+                {activeMaterial !== "الكل" && ` · ${t("خامة ", "")}${translateLabel(activeMaterial, isEn)}`}
+                        {activeTemp !== "الكل" && ` · ${isEn ? (TEMP_OPTIONS.find((x) => x.value === activeTemp)?.label || activeTemp).replace("إلى", "to") : (TEMP_OPTIONS.find((x) => x.value === activeTemp)?.label || activeTemp)}`}
+                {activeType !== "الكل" && ` · ${translateLabel(activeType, isEn)}`}
               </span>
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="text-brand-blue font-bold hover:underline"
+                  className="text-brand-blue dark:text-blue-400 font-bold hover:underline"
                 >
-                  مسح كل الفلاتر
+                  {t("مسح كل الفلاتر", "Clear all filters")}
                 </button>
               )}
             </div>
@@ -676,30 +711,30 @@ export default function Products() {
                       <div className="p-5 flex flex-col flex-1">
                         <div className="flex items-center gap-1.5 mb-3 flex-wrap">
                           {p.material_name && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 text-brand-blue text-[11px] font-semibold">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/60 text-brand-blue dark:text-blue-300 text-[11px] font-semibold">
                               <Layers size={10} />
-                              {p.material_name}
+                              {translateLabel(p.material_name, isEn)}
                             </span>
                           )}
                           {p.type_name && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-500 text-[11px] font-semibold">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-slate-300 text-[11px] font-semibold">
                               <TagIcon size={10} />
-                              {p.type_name}
+                              {translateLabel(p.type_name, isEn)}
                             </span>
                           )}
                           {p.material_category && (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-600 text-[10px] font-semibold">
-                              {p.material_category}
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-300 text-[10px] font-semibold">
+                              {translateLabel(p.material_category, isEn)}
                             </span>
                           )}
                         </div>
-                        <h3 className="text-gray-800 font-bold text-sm mb-2 line-clamp-2">{pick(p, "name")}</h3>
+                        <h3 className="text-gray-800 dark:text-slate-100 font-bold text-sm mb-2 line-clamp-2">{pick(p, "name")}</h3>
 
-                        <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100">
-                          <TempBadge product={p} />
+                        <div className="mt-auto flex items-center justify-between pt-3 border-t border-gray-100 dark:border-slate-800">
+                          <TempBadge product={p} isEn={isEn} />
                           <span className="flex items-center gap-1 text-xs font-semibold text-brand-green hover:text-brand-blue transition-colors">
-                            التفاصيل
-                            <ChevronLeft size={14} />
+                            {t("التفاصيل", "Details")}
+                            <ChevronLeft size={14} className={isEn ? "rotate-180" : ""} />
                           </span>
                         </div>
                       </div>
@@ -715,15 +750,15 @@ export default function Products() {
               <div className="text-6xl mb-4">🔍</div>
               <p className="text-gray-400 text-sm">
                 {searchTerm
-                  ? `لا توجد نتائج مطابقة لـ "${searchTerm}"`
-                  : "لا توجد منتجات مطابقة للفلاتر الحالية."}
+                  ? t(`لا توجد نتائج مطابقة لـ "${searchTerm}"`, `No results matching "${searchTerm}"`)
+                  : t("لا توجد منتجات مطابقة للفلاتر الحالية.", "No products match the selected filters.")}
               </p>
               <button
                 type="button"
                 onClick={handleResetFilters}
-                className="mt-4 text-brand-blue text-sm font-bold hover:underline"
+                className="mt-4 text-brand-blue dark:text-blue-400 text-sm font-bold hover:underline"
               >
-                عرض جميع المنتجات
+                {t("عرض جميع المنتجات", "Show all products")}
               </button>
             </div>
           )}

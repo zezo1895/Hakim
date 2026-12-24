@@ -1,11 +1,12 @@
 // src/sections/ImpactStats.jsx
 import { useRef, useState, useEffect } from "react";
 import { motion, useInView, useReducedMotion } from "framer-motion";
+import { useLanguage } from "../context/LanguageContext";
 
 const impactStats = [
-  { value: 2500, suffix: "+", label: "كوادر وفنيين مدربين", desc: "فريق هندسي وتشغيلي بمعايير عالمية" },
-  { value: 250,  suffix: "K+", label: "طن طاقة إنتاجية سنوية", desc: "تغطي متطلبات السوق المحلي والإقليمي" },
-  { value: 50,   suffix: "K+", label: "طن صادرات صناعية سنوياً", desc: "نصل بمنتجاتنا لأكثر من 15 دولة" },
+  { value: 2500, suffix: "+", label: "كوادر وفنيين مدربين", labelEn: "Skilled Staff & Engineers", desc: "فريق هندسي وتشغيلي بمعايير عالمية", descEn: "Engineering & operations team to global standards" },
+  { value: 250,  suffix: "K+", label: "طن طاقة إنتاجية سنوية", labelEn: "Tons Annual Capacity", desc: "تغطي متطلبات السوق المحلي والإقليمي", descEn: "Serving local and regional demand" },
+  { value: 50,   suffix: "K+", label: "طن صادرات صناعية سنوياً", labelEn: "Tons Annual Exports", desc: "نصل بمنتجاتنا لأكثر من 25 سوقاً", descEn: "Exporting to 25+ international markets" },
 ];
 
 function useCounter(target, isInView, shouldReduceMotion, duration = 1800) {
@@ -36,7 +37,7 @@ function useCounter(target, isInView, shouldReduceMotion, duration = 1800) {
   return count;
 }
 
-function ImpactItem({ s, isInView, shouldReduceMotion, index }) {
+function ImpactItem({ s, isInView, shouldReduceMotion, index, isEn }) {
   const count = useCounter(s.value, isInView, shouldReduceMotion);
 
   return (
@@ -48,26 +49,27 @@ function ImpactItem({ s, isInView, shouldReduceMotion, index }) {
     >
       {/* Thin divider line */}
       {index < impactStats.length - 1 && (
-        <div className="hidden sm:block absolute left-0 top-1/2 -translate-y-1/2 w-px h-16 bg-slate-200" />
+        <div className={`hidden sm:block absolute ${isEn ? "right-0" : "left-0"} top-1/2 -translate-y-1/2 w-px h-16 bg-slate-200 dark:bg-slate-700`} />
       )}
 
-      <div className="font-black text-brand-blue text-4xl sm:text-5xl lg:text-6xl mb-3 tabular-nums tracking-tight">
-        {count.toLocaleString("ar-EG")}
-        <span className="text-brand-green mr-1">{s.suffix}</span>
+      <div className="font-black text-brand-blue dark:text-blue-400 text-4xl sm:text-5xl lg:text-6xl mb-3 tabular-nums tracking-tight">
+        {count.toLocaleString(isEn ? "en-US" : "ar-EG")}
+        <span className="text-brand-green mr-1 ml-1">{s.suffix}</span>
       </div>
 
-      <h3 className="text-slate-900 text-base sm:text-lg font-bold mb-1">
-        {s.label}
+      <h3 className="text-slate-900 dark:text-white text-base sm:text-lg font-bold mb-1">
+        {isEn ? s.labelEn : s.label}
       </h3>
 
-      <p className="text-slate-500 text-xs sm:text-sm max-w-xs font-normal">
-        {s.desc}
+      <p className="text-slate-500 dark:text-slate-400 text-xs sm:text-sm max-w-xs font-normal">
+        {isEn ? s.descEn : s.desc}
       </p>
     </motion.div>
   );
 }
 
 export default function ImpactStats() {
+  const { isEn, t } = useLanguage();
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, margin: "-60px" });
   const shouldReduceMotion = useReducedMotion();
@@ -75,18 +77,18 @@ export default function ImpactStats() {
   return (
     <section
       ref={ref}
-      dir="rtl"
-      className="py-18 sm:py-24 bg-white border-y border-slate-200/80"
+      dir={isEn ? "ltr" : "rtl"}
+      className="py-18 sm:py-24 bg-white dark:bg-slate-900 border-y border-slate-200/80 dark:border-slate-800"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* Header */}
         <div className="text-center max-w-2xl mx-auto mb-12 sm:mb-16">
           <span className="section-badge">
-            حجم التأثير والقدرة الإنتاجية
+            {t("حجم التأثير والقدرة الإنتاجية", "Industrial Scale & Capacity")}
           </span>
           <h2 className="section-title mb-3">
-            طاقات تصنيعية تخدم الاقتصاد الوطني
+            {t("طاقات تصنيعية تخدم الاقتصاد الوطني", "Manufacturing Power Driving Growth")}
           </h2>
           <motion.div
             initial={{ scaleX: 0 }}
@@ -96,9 +98,9 @@ export default function ImpactStats() {
           />
         </div>
 
-        {/* Stats Grid on Light Card */}
-        <div className="bg-[#f8fafc] rounded-2xl border border-slate-200/80 shadow-sm p-4 sm:p-6">
-          <div className="flex flex-col sm:flex-row divide-y sm:divide-y-0 divide-slate-200">
+        {/* Stats Grid on Light/Dark Card */}
+        <div className="bg-[#f8fafc] dark:bg-slate-950 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row divide-y sm:divide-y-0 divide-slate-200 dark:divide-slate-800">
             {impactStats.map((s, i) => (
               <ImpactItem
                 key={s.label}
@@ -106,6 +108,7 @@ export default function ImpactStats() {
                 isInView={inView}
                 shouldReduceMotion={shouldReduceMotion}
                 index={i}
+                isEn={isEn}
               />
             ))}
           </div>

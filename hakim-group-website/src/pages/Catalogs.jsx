@@ -3,10 +3,12 @@ import { motion } from "framer-motion";
 import { Helmet } from "react-helmet-async";
 import { FileText, ArrowDownToLine, Sparkles, ShieldCheck, CheckCircle2 } from "lucide-react";
 import CatalogDownloads from "../components/CatalogDownloads";
+import { useLanguage } from "../context/LanguageContext";
 
 export default function Catalogs() {
+  const { isEn, t } = useLanguage();
   return (
-    <div dir="rtl" className="pt-20 min-h-screen bg-slate-50/50">
+    <div dir={isEn ? "ltr" : "rtl"} className="pt-20 min-h-screen bg-slate-50/50">
       <Helmet>
         <title>تحميل الكتالوجات الفنية المجمعة 2026 PDF | مجموعة حكيم الصناعية</title>
         <meta
@@ -43,7 +45,7 @@ export default function Catalogs() {
             className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-blue-200 text-xs font-bold mb-4"
           >
             <ArrowDownToLine size={14} className="text-blue-300" />
-            <span>المكتبة الفنية الرسمية · إصدارات عام 2026 المحدثة</span>
+            <span>{t("المكتبة الفنية الرسمية · إصدارات عام 2026 المحدثة", "Official Technical Library · 2026 Editions")}</span>
           </motion.div>
 
           <motion.h1
@@ -52,7 +54,7 @@ export default function Catalogs() {
             transition={{ delay: 0.1 }}
             className="text-3xl sm:text-4xl md:text-5xl font-black mb-4 tracking-tight leading-tight text-white"
           >
-            تحميل الكتالوجات الفنية المجمعة (PDF)
+            {t("تحميل الكتالوجات الفنية المجمعة (PDF)", "Technical Catalogs Download (PDF)")}
           </motion.h1>
 
           <motion.p
@@ -61,7 +63,10 @@ export default function Catalogs() {
             transition={{ delay: 0.2 }}
             className="text-blue-100/90 text-sm sm:text-base leading-relaxed max-w-2xl mx-auto mb-6 font-normal"
           >
-            صفحة مخصصة للتحميل المباشر لكتالوجات ومواصفات مجموعة حكيم الصناعية؛ تشمل جداول الأوزان، المقاسات الدقيقة، أنظمة الألومنيوم، عبوات التعبئة، ومواسير البنية التحتية.
+            {t(
+              "صفحة مخصصة للتحميل المباشر لكتالوجات ومواصفات مجموعة حكيم الصناعية؛ تشمل جداول الأوزان، المقاسات الدقيقة، أنظمة الألومنيوم، عبوات التعبئة، ومواسير البنية التحتية.",
+              "Direct PDF downloads for Hakim Group technical specifications covering weights, dimensions, aluminium systems, food packaging, and infrastructure pipes."
+            )}
           </motion.p>
 
           <motion.div
@@ -72,17 +77,17 @@ export default function Catalogs() {
           >
             <span className="flex items-center gap-1.5">
               <CheckCircle2 size={15} className="text-emerald-400" />
-              <span>4 كتالوجات قطاعية شاملة</span>
+              <span>{t("4 كتالوجات قطاعية شاملة", "4 Comprehensive Catalogs")}</span>
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5">
               <ShieldCheck size={15} className="text-emerald-400" />
-              <span>مطابقة لمعايير ISO & EN القياسية</span>
+              <span>{t("مطابقة لمعايير ISO & EN القياسية", "ISO & EN Compliant")}</span>
             </span>
             <span>•</span>
             <span className="flex items-center gap-1.5">
               <Sparkles size={15} className="text-amber-400" />
-              <span>ملفات PDF عالية الدقة للطباعة</span>
+              <span>{t("ملفات PDF عالية الدقة للطباعة", "High-Res Print-Ready PDFs")}</span>
             </span>
           </motion.div>
         </div>

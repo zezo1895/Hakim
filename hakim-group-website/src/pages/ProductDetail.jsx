@@ -131,7 +131,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
   const urlFinish = searchParams.get("finish");
   const { addToCart } = useQuote();
   const { settings } = useSiteSettings();
-  const { pick } = useLanguage();
+  const { pick, isEn, t } = useLanguage();
   const whatsappNumber = String(settings.whatsapp_number || "201144505900").replace(/[^\d]/g, "");
 
   // إعادة تعيين مؤشر الصورة النشطة عند تغيير المنتج
@@ -249,13 +249,13 @@ export default function ProductDetail({ popupId, isPopup = false }) {
 
   // عرض حالة التحميل
   if (loading) {
-    return <Loader label="جاري تحميل المنتج" />;
+    return <Loader label={t("جاري تحميل المنتج", "Loading product...")} />;
   }
 
   // عرض حالة الخطأ
   if (error || !product) {
     return (
-      <div dir="rtl" className="pt-32 pb-20 text-center min-h-screen">
+      <div dir={isEn ? "ltr" : "rtl"} className="pt-32 pb-20 text-center min-h-screen">
         <div className="max-w-md mx-auto">
           <div className="text-6xl mb-4">😅</div>
           <p className="text-gray-500 mb-4">{error || "المنتج غير موجود."}</p>
@@ -300,7 +300,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
     : [];
 
   return (
-    <div dir="rtl" className={isPopup ? "bg-[#fafafa]" : "pt-20 min-h-screen bg-[#fafafa]"}>
+    <div dir={isEn ? "ltr" : "rtl"} className={isPopup ? "bg-[#fafafa] dark:bg-slate-950" : "pt-20 min-h-screen bg-[#fafafa] dark:bg-slate-950"}>
       {!isPopup && (
         <Helmet>
           <title>{product.name} | مجموعة حكيم الصناعية</title>
@@ -361,7 +361,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                 }}
                 className="hover:text-brand-blue transition-colors font-semibold cursor-pointer"
               >
-                الكتالوج
+                {t("الكتالوج", "Catalog")}
               </button>
             )}
             <ChevronLeft size={13} />
@@ -555,7 +555,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                     >
                       <span className="absolute inset-0 w-full h-full -ml-[100%] group-hover:ml-[100%] bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-12 transition-all duration-700 ease-in-out"></span>
                       <ShoppingCart size={22} className="group-hover:animate-bounce" />
-                      إضافة لسلة التسعير المجمع
+                      {t("إضافة لسلة التسعير المجمع", "Add to Quote Cart")}
                     </motion.button>
                   )}
 
@@ -568,7 +568,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                     className="flex items-center justify-center gap-2.5 w-full py-4 bg-brand-green/10 text-brand-green font-bold text-base sm:text-lg rounded-2xl border-2 border-brand-green hover:bg-brand-green hover:text-white transition-colors cursor-pointer"
                   >
                     <MessageCircle size={20} />
-                    طلب تسعير فوري عبر الواتساب
+                    {t("طلب تسعير فوري عبر الواتساب", "Instant WhatsApp Quote")}
                   </motion.a>
                 </div>
               </div>
@@ -760,7 +760,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
               {product.size && String(product.size).trim() !== "-" && (
                 <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 mb-5">
                   <Ruler size={14} className="text-gray-400" />
-                  المقاس: <span className="text-gray-800">{product.size}</span>
+                  {t("المقاس:", "Size:")} <span className="text-gray-800">{product.size}</span>
                 </span>
               )}
 
@@ -788,7 +788,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                       <div className="flex items-center justify-between pt-3 border-t border-gray-100">
                         <span className="inline-flex items-center gap-1.5 text-xs text-gray-400">
                           <Hash size={12} />
-                          كود المنتج
+                          {t("كود المنتج", "Product Code")}
                         </span>
                         <span className="font-mono font-bold text-gray-800 tracking-wide">
                           {product.code}
@@ -800,7 +800,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                       <div className="flex items-center justify-between pt-3 border-t border-gray-100">
                         <span className="inline-flex items-center gap-1.5 text-xs text-gray-400">
                           <Layers size={12} />
-                          فئة الخامة
+                          {t("فئة الخامة", "Category")}
                         </span>
                         <span className="text-sm font-bold text-gray-700">
                           {product.material_category}
@@ -1005,7 +1005,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                   >
                     <span className="absolute inset-0 w-full h-full -ml-[100%] group-hover:ml-[100%] bg-gradient-to-r from-transparent via-white/20 to-transparent skew-x-12 transition-all duration-700 ease-in-out"></span>
                     <ShoppingCart size={24} className="group-hover:animate-bounce" />
-                    إضافة لسلة التسعير المجمع
+                    {t("إضافة لسلة التسعير المجمع", "Add to Quote Cart")}
                   </motion.button>
                 )}
 
@@ -1018,7 +1018,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                   className="flex items-center justify-center gap-2.5 w-full py-3.5 bg-brand-green/10 text-brand-green font-bold rounded-2xl border-2 border-brand-green hover:bg-brand-green hover:text-white transition-colors"
                 >
                   <MessageCircle size={18} />
-                  طلب تسعير فوري للقطعة عبر الواتساب
+                  {t("طلب تسعير فوري للقطعة عبر الواتساب", "Instant WhatsApp Quote")}
                 </motion.a>
               </div>
             </motion.div>
@@ -1029,7 +1029,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
             <div className="mt-16 pt-10 border-t border-gray-100">
               <div className="flex items-center gap-2 mb-5">
                 <Layers size={18} className="text-brand-blue" />
-                <h3 className="text-lg font-extrabold text-gray-800">أصناف مشابهة</h3>
+                <h3 className="text-lg font-extrabold text-gray-800">{t("أصناف مشابهة", "Similar Products")}</h3>
                 <span className="text-sm text-gray-400 mr-2">({sameGroupProducts.length})</span>
               </div>
               <div className="grid sm:grid-cols-3 gap-5">
