@@ -62,33 +62,49 @@ async function attachImagesAndGroups(rows) {
 
 // ── Reads ──────────────────────────────────────────────────
 exports.getAll = async (filters = {}) => {
-  const whereConditions = [];
-  const params = [];
+  const buildQuery = (usePublishedCol) => {
+    const whereConditions = [];
+    const params = [];
 
-  if (!filters.includeUnpublished) {
-    whereConditions.push("COALESCE(p.is_published, 1) = 1");
-  }
+    if (!filters.includeUnpublished) {
+      if (usePublishedCol) {
+        whereConditions.push("COALESCE(p.is_published, 1) = 1");
+      } else {
+        whereConditions.push("LOWER(TRIM(COALESCE(p.code, ''))) NOT IN ('ddd','666') AND LOWER(TRIM(COALESCE(p.name, ''))) NOT IN ('ddd','666')");
+      }
+    }
 
-  if (filters.category === "ألومنيوم") {
-    whereConditions.push("(mc.name = 'ألومنيوم' OR p.model_url IS NOT NULL OR pt.name = 'قطاع ألومنيوم' OR pt.id = 'al-type-01')");
-  } else if (filters.category) {
-    whereConditions.push("mc.name = ?");
-    params.push(filters.category);
-  }
-  if (filters.type) {
-    whereConditions.push("pt.name = ?");
-    params.push(filters.type);
-  }
-  if (filters.material) {
-    whereConditions.push("m.name = ?");
-    params.push(filters.material);
-  }
+    if (filters.category === "ألومنيوم") {
+      whereConditions.push("(mc.name = 'ألومنيوم' OR p.model_url IS NOT NULL OR pt.name = 'قطاع ألومنيوم' OR pt.id = 'al-type-01')");
+    } else if (filters.category) {
+      whereConditions.push("mc.name = ?");
+      params.push(filters.category);
+    }
+    if (filters.type) {
+      whereConditions.push("pt.name = ?");
+      params.push(filters.type);
+    }
+    if (filters.material) {
+      whereConditions.push("m.name = ?");
+      params.push(filters.material);
+    }
 
-  const whereClause = whereConditions.length ? `WHERE ${whereConditions.join(" AND ")}` : "";
-  const [rows] = await db.query(
-    `${BASE_SELECT} ${whereClause} ORDER BY p.sort_order ASC, p.created_at DESC`,
-    params
-  );
+    const whereClause = whereConditions.length ? `WHERE ${whereConditions.join(" AND ")}` : "";
+    return { sql: `${BASE_SELECT} ${whereClause} ORDER BY p.sort_order ASC, p.created_at DESC`, params };
+  };
+
+  let rows;
+  try {
+    const q = buildQuery(true);
+    [rows] = await db.query(q.sql, q.params);
+  } catch (err) {
+    if (err.code === "ER_BAD_FIELD_ERROR" || /is_published/i.test(err.message || "")) {
+      const q = buildQuery(false);
+      [rows] = await db.query(q.sql, q.params);
+    } else {
+      throw err;
+    }
+  }
   return attachImagesAndGroups(rows);
 };
 
@@ -165,10 +181,22 @@ exports.getById = async (idOrSlug, opts = {}) => {
   const withSpaces = decoded.replace(/-/g, " ");
   const withHyphens = decoded.replace(/\s+/g, "-");
   const publishClause = opts.includeUnpublished ? "" : "AND COALESCE(p.is_published, 1) = 1";
-  const [rows] = await db.query(
-    `${BASE_SELECT} WHERE (p.id = ? OR p.code = ? OR p.code = ? OR p.code = ? OR p.name = ? OR p.name = ?) ${publishClause} LIMIT 1`,
-    [decoded, decoded, withSpaces, withHyphens, decoded, withSpaces]
-  );
+  let rows;
+  try {
+    [rows] = await db.query(
+      `${BASE_SELECT} WHERE (p.id = ? OR p.code = ? OR p.code = ? OR p.code = ? OR p.name = ? OR p.name = ?) ${publishClause} LIMIT 1`,
+      [decoded, decoded, withSpaces, withHyphens, decoded, withSpaces]
+    );
+  } catch (err) {
+    if (err.code === "ER_BAD_FIELD_ERROR" || /is_published/i.test(err.message || "")) {
+      [rows] = await db.query(
+        `${BASE_SELECT} WHERE (p.id = ? OR p.code = ? OR p.code = ? OR p.code = ? OR p.name = ? OR p.name = ?) LIMIT 1`,
+        [decoded, decoded, withSpaces, withHyphens, decoded, withSpaces]
+      );
+    } else {
+      throw err;
+    }
+  }
   const [product] = await attachImagesAndGroups(rows);
   if (product) {
     const realId = product.id;
@@ -235,7 +263,8 @@ exports.getSiblings = (groupIds, excludeId, opts = {}) => {
     params.push(opts.material_name);
   }
   const extraSql = extraClauses.length ? `AND ${extraClauses.join(" AND ")}` : "";
-  return db.query(`
+  const runSib = (withPub) =>
+    db.query(`
     SELECT p.id, MAX(p.name) AS name, MAX(p.name_en) AS name_en, MAX(p.code) AS code,
            MAX(p.size) AS size, MAX(p.size_en) AS size_en,
            MAX(pt.name) AS type_name, MAX(m.name) AS material_name, MAX(mc.name) AS material_category,
@@ -247,14 +276,20 @@ exports.getSiblings = (groupIds, excludeId, opts = {}) => {
     LEFT JOIN product_images      pi ON pi.product_id = p.id
     WHERE (p.group_id IN (${ids}) OR EXISTS (SELECT 1 FROM product_related_groups prg WHERE prg.product_id = p.id AND prg.group_id IN (${ids})))
     AND p.id != ?
-    AND COALESCE(p.is_published, 1) = 1
+    ${withPub ? "AND COALESCE(p.is_published, 1) = 1" : ""}
     ${extraSql}
     GROUP BY p.id
   `, params);
+  return runSib(true).catch((err) => {
+    if (err.code === "ER_BAD_FIELD_ERROR" || /is_published/i.test(err.message || "")) return runSib(false);
+    throw err;
+  });
 };
 
 // Reverse lookup (bi-directional): for a lid, find all compatible cups/containers that reference it
-exports.getCompatibleContainers = (lidId) => db.query(`
+exports.getCompatibleContainers = (lidId) => {
+  const runCompat = (withPub) =>
+    db.query(`
   SELECT p.id, MAX(p.name) AS name, MAX(p.name_en) AS name_en, MAX(p.code) AS code,
          MAX(p.size) AS size, MAX(p.size_en) AS size_en,
          MAX(pt.name) AS type_name, MAX(m.name) AS material_name, MAX(mc.name) AS material_category,
@@ -266,9 +301,14 @@ exports.getCompatibleContainers = (lidId) => db.query(`
   LEFT JOIN material_categories mc ON mc.id = m.category_id
   LEFT JOIN product_images      pi ON pi.product_id = p.id
   WHERE pl.lid_id = ?
-    AND COALESCE(p.is_published, 1) = 1
+    ${withPub ? "AND COALESCE(p.is_published, 1) = 1" : ""}
   GROUP BY p.id
 `, [lidId]);
+  return runCompat(true).catch((err) => {
+    if (err.code === "ER_BAD_FIELD_ERROR" || /is_published/i.test(err.message || "")) return runCompat(false);
+    throw err;
+  });
+};
 
 exports.getRelatedByMaterial = (materialId, excludeId, excludeGroupIds = []) => {
   if (!materialId) return Promise.resolve([[]]);
@@ -276,47 +316,64 @@ exports.getRelatedByMaterial = (materialId, excludeId, excludeGroupIds = []) => 
   const groupClause = validGroupIds.length
     ? `AND (p.group_id IS NULL OR p.group_id NOT IN (${validGroupIds.map((id) => db.escape(id)).join(',')}))`
     : '';
-  return db.query(`
+  const runRel = (withPub) =>
+    db.query(`
     SELECT p.id, MAX(p.name) AS name, MAX(p.name_en) AS name_en, MAX(p.code) AS code,
            MAX(p.size) AS size, MAX(p.size_en) AS size_en, MAX(p.temp) AS temp, MIN(pi.url) AS thumbnail
     FROM products p
     LEFT JOIN product_images pi ON pi.product_id = p.id
-    WHERE p.material_id = ? AND p.id != ? AND COALESCE(p.is_published, 1) = 1 ${groupClause}
+    WHERE p.material_id = ? AND p.id != ? ${withPub ? "AND COALESCE(p.is_published, 1) = 1" : ""} ${groupClause}
     GROUP BY p.id
     LIMIT 3
   `, [materialId, excludeId]);
+  return runRel(true).catch((err) => {
+    if (err.code === "ER_BAD_FIELD_ERROR" || /is_published/i.test(err.message || "")) return runRel(false);
+    throw err;
+  });
 };
 
 // ── Search ──────────────────────────────────────────────────
 exports.search = async (q, filters = {}) => {
-  const whereConditions = ["(p.name LIKE ? OR p.code LIKE ?)"];
-  const params = [`%${q}%`, `%${q}%`];
+  const runSearch = async (withPub) => {
+    const whereConditions = ["(p.name LIKE ? OR p.code LIKE ?)"];
+    const params = [`%${q}%`, `%${q}%`];
 
-  if (!filters.includeUnpublished) {
-    whereConditions.push("COALESCE(p.is_published, 1) = 1");
+    if (!filters.includeUnpublished) {
+      if (withPub) {
+        whereConditions.push("COALESCE(p.is_published, 1) = 1");
+      } else {
+        whereConditions.push("LOWER(TRIM(COALESCE(p.code, ''))) NOT IN ('ddd','666') AND LOWER(TRIM(COALESCE(p.name, ''))) NOT IN ('ddd','666')");
+      }
+    }
+
+    if (filters.category === "ألومنيوم") {
+      whereConditions.push("(mc.name = 'ألومنيوم' OR p.model_url IS NOT NULL OR pt.name = 'قطاع ألومنيوم' OR pt.id = 'al-type-01')");
+    } else if (filters.category) {
+      whereConditions.push("mc.name = ?");
+      params.push(filters.category);
+    }
+
+    const [rows] = await db.query(`
+      SELECT p.id, MAX(p.name) AS name, MAX(p.code) AS code, MAX(p.size) AS size, MAX(p.model_url) AS model_url,
+             MAX(pt.name) AS type_name, MAX(m.name) AS material_name,
+             MAX(mc.name) AS material_category, MIN(pi.url) AS thumbnail
+      FROM products p
+      LEFT JOIN product_types       pt ON pt.id = p.type_id
+      LEFT JOIN materials           m  ON m.id  = p.material_id
+      LEFT JOIN material_categories mc ON mc.id = m.category_id
+      LEFT JOIN product_images      pi ON pi.product_id = p.id
+      WHERE ${whereConditions.join(" AND ")}
+      GROUP BY p.id
+      LIMIT 24
+    `, params);
+    return rows;
+  };
+  try {
+    return await runSearch(true);
+  } catch (err) {
+    if (err.code === "ER_BAD_FIELD_ERROR" || /is_published/i.test(err.message || "")) return await runSearch(false);
+    throw err;
   }
-
-  if (filters.category === "ألومنيوم") {
-    whereConditions.push("(mc.name = 'ألومنيوم' OR p.model_url IS NOT NULL OR pt.name = 'قطاع ألومنيوم' OR pt.id = 'al-type-01')");
-  } else if (filters.category) {
-    whereConditions.push("mc.name = ?");
-    params.push(filters.category);
-  }
-
-  const [rows] = await db.query(`
-    SELECT p.id, MAX(p.name) AS name, MAX(p.code) AS code, MAX(p.size) AS size, MAX(p.model_url) AS model_url,
-           MAX(pt.name) AS type_name, MAX(m.name) AS material_name,
-           MAX(mc.name) AS material_category, MIN(pi.url) AS thumbnail
-    FROM products p
-    LEFT JOIN product_types       pt ON pt.id = p.type_id
-    LEFT JOIN materials           m  ON m.id  = p.material_id
-    LEFT JOIN material_categories mc ON mc.id = m.category_id
-    LEFT JOIN product_images      pi ON pi.product_id = p.id
-    WHERE ${whereConditions.join(" AND ")}
-    GROUP BY p.id
-    LIMIT 24
-  `, params);
-  return rows;
 };
 
 // ── Lid-only search (including manual lids) ────────────────
