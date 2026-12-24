@@ -14,6 +14,12 @@ const videoRoutes = require("./routes/videoRoutes");
 const authRoutes = require("./routes/authRoutes");
 const aiRoutes = require("./routes/aiRoutes");
 const appVersionRoutes = require("./routes/appVersionRoutes");
+const settingsRoutes = require("./routes/settingsRoutes");
+const settingsCtrl = require("./controllers/settingsController");
+const quoteRoutes = require("./routes/quoteRoutes");
+const quoteCtrl = require("./controllers/quoteController");
+const { publicRouter: cmsPublicRoutes, adminRouter: cmsAdminRoutes } = require("./routes/cmsRoutes");
+const adminAuth = require("./middlewares/adminAuth");
 
 const app = express();
 
@@ -64,6 +70,7 @@ app.use(
       "GET",
       "POST",
       "PUT",
+      "PATCH",
       "DELETE",
       "OPTIONS",
     ],
@@ -103,6 +110,13 @@ app.use("/api/products", productRoutes);
 app.use("/api/video", videoRoutes);
 app.use("/api/ai", aiRoutes);
 app.use("/api/app-version", appVersionRoutes);
+app.use("/api/settings", settingsRoutes);
+app.put("/api/admin/settings", adminAuth, settingsCtrl.updateSettings);
+app.use("/api/quotes", quoteRoutes);
+app.get("/api/admin/quotes", adminAuth.requireRole("sales", "editor"), quoteCtrl.listQuotes);
+app.patch("/api/admin/quotes/:id/status", adminAuth.requireRole("sales", "editor"), quoteCtrl.updateQuoteStatus);
+app.use("/api", cmsPublicRoutes);
+app.use("/api/admin", cmsAdminRoutes);
 
 // Health check
 app.get("/health", (req, res) => {

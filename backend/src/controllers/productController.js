@@ -1,6 +1,35 @@
+const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const model          = require("../models/productModel");
 const { cloudinary } = require("../config/cloudinary");
 const { translateProduct } = require("../services/translationService");
+
+function safeCompareSecret(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function isAdminRequest(req) {
+  try {
+    const authHeader = req.headers["authorization"];
+    const token = authHeader && authHeader.split(" ")[1];
+    const jwtSecret = process.env.JWT_SECRET || process.env.ADMIN_SECRET;
+    if (token && jwtSecret) {
+      jwt.verify(token, jwtSecret, { algorithms: ["HS256"] });
+      return true;
+    }
+    const secret = req.headers["x-admin-secret"];
+    if (secret && process.env.ADMIN_SECRET && safeCompareSecret(secret, process.env.ADMIN_SECRET)) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
 
 // Validate that client-supplied direct-upload URLs belong to our ImageKit endpoint
 function isValidImageKitUrl(url) {
@@ -29,8 +58,9 @@ exports.search    = async (req, res) => {
   try {
     const q = (req.query.q || "").trim();
     const category = (req.query.category || "").trim();
+    const includeUnpublished = req.query.includeUnpublished === "true" && isAdminRequest(req);
     if (q.length < 1) return res.json([]);
-    res.json(await model.search(q, { category }));
+    res.json(await model.search(q, { category, includeUnpublished }));
   } catch (e) {
     console.error("Search error:", e);
     res.status(500).json({ error: "Internal server error" });
@@ -52,7 +82,8 @@ exports.searchLids = async (req, res) => {
 exports.getAll = async (req, res) => {
   try {
     const { category, type, material } = req.query;
-    res.json(await model.getAll({ category, type, material }));
+    const includeUnpublished = req.query.includeUnpublished === "true" && isAdminRequest(req);
+    res.json(await model.getAll({ category, type, material, includeUnpublished }));
   } catch (e) {
     console.error("Get all products error:", e);
     res.status(500).json({ error: "Internal server error" });
@@ -85,21 +116,36 @@ exports.reorder = async (req, res) => {
 
 exports.getOne = async (req, res) => {
   try {
-    const product = await model.getById(req.params.id);
+    const includeUnpublished = isAdminRequest(req);
+    const product = await model.getById(req.params.id, { includeUnpublished });
     if (!product) return res.status(404).json({ error: "Not found" });
     
     let groupIds = product.related_groups ? [...product.related_groups] : [];
     if (product.group_id) groupIds.push(product.group_id);
     
-    const siblings = groupIds.length > 0
-      ? (await model.getSiblings(groupIds, req.params.id))[0]
-      : [];
+    const realId = product.id;
+    const isLid = String(product.type_name || "").trim() === "غطاء";
+    const [siblingsRes, relatedRes, compatContainersRes] = await Promise.all([
+      groupIds.length > 0
+        ? model.getSiblings(groupIds, realId, {
+            material_category: product.material_category || null,
+            type_name: product.type_name || null,
+            material_name: product.material_name || null,
+          })
+        : Promise.resolve([[]]),
+      product.material_id
+        ? model.getRelatedByMaterial(product.material_id, realId, groupIds)
+        : Promise.resolve([[]]),
+      isLid
+        ? model.getCompatibleContainers(realId)
+        : Promise.resolve([[]]),
+    ]);
 
-    const related = product.material_id
-      ? (await model.getRelatedByMaterial(product.material_id, req.params.id, groupIds))[0]
-      : [];
+    const siblings = siblingsRes[0] || [];
+    const related = relatedRes[0] || [];
+    const compatible_containers = compatContainersRes[0] || [];
 
-    res.json({ ...product, siblings, related });
+    res.json({ ...product, siblings, related, compatible_containers });
   } catch (e) {
     console.error("Get one product error:", e);
     res.status(500).json({ error: "Internal server error" });
@@ -116,7 +162,9 @@ exports.create = async (req, res) => {
       await db.runAutoMigrations(conn);
     }
 
-    let { name, code, type_id, material_id, temp, group_id, size, notes, lid_ids, convert_manual_lid_id, category } = req.body;
+    let { name, code, type_id, material_id, temp, temp_range, group_id, size, notes,
+          pack_carton, sell_unit, dimensions_mm, weight_g, printable, moq, colors,
+          lid_ids, convert_manual_lid_id, category } = req.body;
     if (!name) {
       return res.status(400).json({ error: "اسم المنتج مطلوب" });
     }
@@ -178,9 +226,17 @@ exports.create = async (req, res) => {
         type_id,
         material_id,
         temp: temp || 'both',
+        temp_range,
         group_id,
         size,
         size_en,
+        pack_carton,
+        sell_unit,
+        dimensions_mm,
+        weight_g,
+        printable,
+        moq,
+        colors,
         notes,
         notes_en,
         model_url: req.modelFile ? req.modelFile.url : directModelUrl,
@@ -241,10 +297,27 @@ exports.updateGroup = async (req, res) => {
   }
 };
 
+exports.setPublished = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { is_published } = req.body;
+    if (is_published === undefined) {
+      return res.status(400).json({ error: "is_published boolean required" });
+    }
+    const published = is_published === true || is_published === 1 || is_published === "1" || is_published === "true";
+    await model.setPublished(id, published);
+    res.json({ success: true, id, is_published: published });
+  } catch (e) {
+    console.error("setPublished error:", e);
+    res.status(500).json({ error: "Internal server error" });
+  }
+};
+
 exports.update = async (req, res) => {
   try {
     const { id } = req.params;
-    let { name, code, type_id, material_id, temp, group_id, size, notes,
+    let { name, code, type_id, material_id, temp, temp_range, group_id, size, notes,
+          pack_carton, sell_unit, dimensions_mm, weight_g, printable, moq, colors,
           lid_ids, convert_manual_lid_id, related_groups, remove_image_ids,
           remove_model, category } = req.body;
 
@@ -288,7 +361,9 @@ exports.update = async (req, res) => {
     const { name_en, size_en, notes_en } = await translateProduct({ name, size, notes });
 
     await model.update(id, {
-      name, name_en, code, type_id, material_id, temp, group_id, size, size_en, notes, notes_en,
+      name, name_en, code, type_id, material_id, temp, temp_range, group_id, size, size_en,
+      pack_carton, sell_unit, dimensions_mm, weight_g, printable, moq, colors,
+      notes, notes_en,
       related_groups, model_url, model_file_id
     });
 

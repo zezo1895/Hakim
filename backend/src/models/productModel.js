@@ -65,6 +65,10 @@ exports.getAll = async (filters = {}) => {
   const whereConditions = [];
   const params = [];
 
+  if (!filters.includeUnpublished) {
+    whereConditions.push("COALESCE(p.is_published, 1) = 1");
+  }
+
   if (filters.category === "ألومنيوم") {
     whereConditions.push("(mc.name = 'ألومنيوم' OR p.model_url IS NOT NULL OR pt.name = 'قطاع ألومنيوم' OR pt.id = 'al-type-01')");
   } else if (filters.category) {
@@ -156,12 +160,13 @@ exports.getAllLidsMap = async () => {
   return map;
 };
 
-exports.getById = async (idOrSlug) => {
+exports.getById = async (idOrSlug, opts = {}) => {
   const decoded = decodeURIComponent(idOrSlug || "").trim();
   const withSpaces = decoded.replace(/-/g, " ");
   const withHyphens = decoded.replace(/\s+/g, "-");
+  const publishClause = opts.includeUnpublished ? "" : "AND COALESCE(p.is_published, 1) = 1";
   const [rows] = await db.query(
-    `${BASE_SELECT} WHERE p.id = ? OR p.code = ? OR p.code = ? OR p.code = ? OR p.name = ? OR p.name = ? LIMIT 1`,
+    `${BASE_SELECT} WHERE (p.id = ? OR p.code = ? OR p.code = ? OR p.code = ? OR p.name = ? OR p.name = ?) ${publishClause} LIMIT 1`,
     [decoded, decoded, withSpaces, withHyphens, decoded, withSpaces]
   );
   const [product] = await attachImagesAndGroups(rows);
@@ -212,19 +217,58 @@ exports.getLids = (id) => db.query(`
   GROUP BY p.id
 `, [id]);
 
-exports.getSiblings = (groupIds, excludeId) => {
+exports.getSiblings = (groupIds, excludeId, opts = {}) => {
   if (!groupIds || !groupIds.length) return Promise.resolve([[]]);
   const ids = groupIds.map((id) => db.escape(id)).join(',');
+  const extraClauses = [];
+  const params = [excludeId];
+  if (opts.material_category) {
+    extraClauses.push("mc.name = ?");
+    params.push(opts.material_category);
+  }
+  if (opts.type_name) {
+    extraClauses.push("pt.name = ?");
+    params.push(opts.type_name);
+  }
+  if (opts.material_name) {
+    extraClauses.push("m.name = ?");
+    params.push(opts.material_name);
+  }
+  const extraSql = extraClauses.length ? `AND ${extraClauses.join(" AND ")}` : "";
   return db.query(`
     SELECT p.id, MAX(p.name) AS name, MAX(p.name_en) AS name_en, MAX(p.code) AS code,
-           MAX(p.size) AS size, MAX(p.size_en) AS size_en, MIN(pi.url) AS thumbnail
+           MAX(p.size) AS size, MAX(p.size_en) AS size_en,
+           MAX(pt.name) AS type_name, MAX(m.name) AS material_name, MAX(mc.name) AS material_category,
+           MIN(pi.url) AS thumbnail
     FROM products p
-    LEFT JOIN product_images pi ON pi.product_id = p.id
+    LEFT JOIN product_types       pt ON pt.id = p.type_id
+    LEFT JOIN materials           m  ON m.id  = p.material_id
+    LEFT JOIN material_categories mc ON mc.id = m.category_id
+    LEFT JOIN product_images      pi ON pi.product_id = p.id
     WHERE (p.group_id IN (${ids}) OR EXISTS (SELECT 1 FROM product_related_groups prg WHERE prg.product_id = p.id AND prg.group_id IN (${ids})))
     AND p.id != ?
+    AND COALESCE(p.is_published, 1) = 1
+    ${extraSql}
     GROUP BY p.id
-  `, [excludeId]);
+  `, params);
 };
+
+// Reverse lookup (bi-directional): for a lid, find all compatible cups/containers that reference it
+exports.getCompatibleContainers = (lidId) => db.query(`
+  SELECT p.id, MAX(p.name) AS name, MAX(p.name_en) AS name_en, MAX(p.code) AS code,
+         MAX(p.size) AS size, MAX(p.size_en) AS size_en,
+         MAX(pt.name) AS type_name, MAX(m.name) AS material_name, MAX(mc.name) AS material_category,
+         MIN(pi.url) AS thumbnail
+  FROM product_lids pl
+  JOIN products p ON pl.product_id = p.id
+  LEFT JOIN product_types       pt ON pt.id = p.type_id
+  LEFT JOIN materials           m  ON m.id  = p.material_id
+  LEFT JOIN material_categories mc ON mc.id = m.category_id
+  LEFT JOIN product_images      pi ON pi.product_id = p.id
+  WHERE pl.lid_id = ?
+    AND COALESCE(p.is_published, 1) = 1
+  GROUP BY p.id
+`, [lidId]);
 
 exports.getRelatedByMaterial = (materialId, excludeId, excludeGroupIds = []) => {
   if (!materialId) return Promise.resolve([[]]);
@@ -237,7 +281,7 @@ exports.getRelatedByMaterial = (materialId, excludeId, excludeGroupIds = []) => 
            MAX(p.size) AS size, MAX(p.size_en) AS size_en, MAX(p.temp) AS temp, MIN(pi.url) AS thumbnail
     FROM products p
     LEFT JOIN product_images pi ON pi.product_id = p.id
-    WHERE p.material_id = ? AND p.id != ? ${groupClause}
+    WHERE p.material_id = ? AND p.id != ? AND COALESCE(p.is_published, 1) = 1 ${groupClause}
     GROUP BY p.id
     LIMIT 3
   `, [materialId, excludeId]);
@@ -247,6 +291,10 @@ exports.getRelatedByMaterial = (materialId, excludeId, excludeGroupIds = []) => 
 exports.search = async (q, filters = {}) => {
   const whereConditions = ["(p.name LIKE ? OR p.code LIKE ?)"];
   const params = [`%${q}%`, `%${q}%`];
+
+  if (!filters.includeUnpublished) {
+    whereConditions.push("COALESCE(p.is_published, 1) = 1");
+  }
 
   if (filters.category === "ألومنيوم") {
     whereConditions.push("(mc.name = 'ألومنيوم' OR p.model_url IS NOT NULL OR pt.name = 'قطاع ألومنيوم' OR pt.id = 'al-type-01')");
@@ -326,10 +374,20 @@ exports.create = async (d, conn = db) => {
 
   const id = crypto.randomUUID();
   await conn.query(
-    `INSERT INTO products (id, name, name_en, code, type_id, material_id, temp, group_id, size, size_en, notes, notes_en, sort_order, model_url, model_file_id)
-     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    `INSERT INTO products (
+      id, name, name_en, code, type_id, material_id, temp, temp_range, group_id, size, size_en,
+      pack_carton, sell_unit, dimensions_mm, weight_g, printable, moq, colors,
+      notes, notes_en, sort_order, model_url, model_file_id
+    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     [id, d.name, d.name_en||null, d.code||null, d.type_id||null, d.material_id||null,
-     d.temp || 'both', d.group_id||null, d.size||null, d.size_en||null, d.notes||null, d.notes_en||null, insertOrder,
+     d.temp || 'both', d.temp_range||null, d.group_id||null, d.size||null, d.size_en||null,
+     d.pack_carton != null && d.pack_carton !== '' ? Number(d.pack_carton) : null,
+     d.sell_unit||null, d.dimensions_mm||null,
+     d.weight_g != null && d.weight_g !== '' ? Number(d.weight_g) : null,
+     d.printable === undefined || d.printable === null || d.printable === '' ? null : (d.printable === true || d.printable === 1 || d.printable === '1' || d.printable === 'true' ? 1 : 0),
+     d.moq != null && d.moq !== '' ? Number(d.moq) : null,
+     d.colors||null,
+     d.notes||null, d.notes_en||null, insertOrder,
      d.model_url||null, d.model_file_id||null]
   );
 
@@ -373,6 +431,22 @@ exports.update = async (id, d, conn = db) => {
     updates.push("model_file_id=?");
     params.push(d.model_file_id);
   }
+  const optionalB2B = [
+    ["temp_range", (v) => v || null],
+    ["pack_carton", (v) => (v !== "" && v !== null ? Number(v) : null)],
+    ["sell_unit", (v) => v || null],
+    ["dimensions_mm", (v) => v || null],
+    ["weight_g", (v) => (v !== "" && v !== null ? Number(v) : null)],
+    ["printable", (v) => (v === "" || v === null ? null : (v === true || v === 1 || v === "1" || v === "true" ? 1 : 0))],
+    ["moq", (v) => (v !== "" && v !== null ? Number(v) : null)],
+    ["colors", (v) => v || null],
+  ];
+  for (const [key, transform] of optionalB2B) {
+    if (d[key] !== undefined) {
+      updates.push(`${key}=?`);
+      params.push(transform(d[key]));
+    }
+  }
   params.push(id);
 
   await conn.query(
@@ -395,6 +469,10 @@ exports.update = async (id, d, conn = db) => {
 // من غير باقي بيانات المنتج (الاسم، الحرارة...) فيمسحها بالغلط. آمن تمامًا.
 exports.updateGroup = (id, groupId) =>
   db.query("UPDATE products SET group_id=? WHERE id=?", [groupId || null, id]);
+
+// نشر أو إخفاء المنتج (مسودة) بدون المساس بباقي بياناته
+exports.setPublished = (id, isPublished) =>
+  db.query("UPDATE products SET is_published=? WHERE id=?", [isPublished ? 1 : 0, id]);
 
 exports.remove = (id) => db.query("DELETE FROM products WHERE id = ?", [id]);
 

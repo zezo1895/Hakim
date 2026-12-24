@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const rateLimit = require('express-rate-limit');
-const { chatWithAI, getAISettings, getAIWelcomeMessage, updateAISettings } = require('../controllers/aiController');
+const { chatWithAI, getAIHealth, getAISettings, getAIWelcomeMessage, updateAISettings } = require('../controllers/aiController');
 const adminAuth = require('../middlewares/adminAuth');
 
 // Dedicated rate limiter for public AI chat to prevent abuse and token exhaustion
@@ -12,6 +12,9 @@ const aiChatLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
+
+// GET /api/ai/health (public health check — no secrets exposed)
+router.get('/health', getAIHealth);
 
 // POST /api/ai/chat (public with rate limit and payload validation)
 router.post('/chat', aiChatLimiter, chatWithAI);

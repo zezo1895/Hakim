@@ -1,13 +1,11 @@
+// backend/src/middlewares/adminAuth.js
 /**
- * Admin Authentication Middleware
- * 
+ * Admin Authentication & RBAC Middleware
+ *
  * Supported Auth Mechanisms:
- * 1. Bearer JWT (Standard for Frontend Web App):
- *    Passed in `Authorization: Bearer <token>` header, signed with HS256.
- * 2. x-admin-secret (Restricted to CI/CD and Server-to-Server Webhooks):
- *    Direct header matching process.env.ADMIN_SECRET via timingSafeEqual.
- * 
- * Note: Query parameter authentication (?secret=) is strictly disallowed for security.
+ * 1. Bearer JWT (Standard for Frontend Web App) signed with HS256.
+ *    Carries { id, username, full_name, role: 'super_admin' | 'editor' | 'sales' }.
+ * 2. x-admin-secret (CI/CD & Server-to-Server) matched via timingSafeEqual -> super_admin.
  */
 require("dotenv").config();
 const jwt = require("jsonwebtoken");
@@ -21,7 +19,7 @@ const safeCompare = (a, b) => {
   return crypto.timingSafeEqual(bufA, bufB);
 };
 
-module.exports = (req, res, next) => {
+function adminAuth(req, res, next) {
   const authHeader = req.headers["authorization"];
   const token = authHeader && authHeader.split(" ")[1];
 
@@ -30,6 +28,7 @@ module.exports = (req, res, next) => {
     const expectedSecret = process.env.ADMIN_SECRET;
 
     if (secret && expectedSecret && safeCompare(secret, expectedSecret)) {
+      req.user = { id: "ci", username: "system", full_name: "System CI", role: "super_admin" };
       return next();
     }
     return res.status(403).json({ error: "Forbidden — missing or invalid token" });
@@ -44,7 +43,34 @@ module.exports = (req, res, next) => {
     if (err) {
       return res.status(403).json({ error: "Forbidden — invalid token" });
     }
-    req.user = user;
+    // Normalize legacy tokens that only had { role: "admin" } -> super_admin
+    const rawRole = user?.role || "super_admin";
+    const role = rawRole === "admin" ? "super_admin" : rawRole;
+    req.user = {
+      id: user?.id || "master",
+      username: user?.username || "admin",
+      full_name: user?.full_name || "المدير العام",
+      role,
+    };
     next();
   });
-};
+}
+
+function requireRole(...allowedRoles) {
+  return (req, res, next) => {
+    adminAuth(req, res, () => {
+      const role = req.user?.role;
+      if (role === "super_admin" || allowedRoles.includes(role)) {
+        return next();
+      }
+      return res.status(403).json({
+        error: "ليس لديك صلاحية لتنفيذ هذا الإجراء.",
+        requiredRoles: allowedRoles,
+        currentRole: role,
+      });
+    });
+  };
+}
+
+adminAuth.requireRole = requireRole;
+module.exports = adminAuth;

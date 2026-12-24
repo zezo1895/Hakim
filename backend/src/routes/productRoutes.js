@@ -72,6 +72,7 @@ router.post("/migrate-schema", adminAuth, async (req, res) => {
 router.post("/bulk-images",            adminAuth, upload.any(), ctrl.bulkImagesUpdate);
 router.get("/:id",                 ctrl.getOne);
 router.post("/",                   adminAuth, upload.any(), ctrl.create);
+router.patch("/:id/publish",       adminAuth, ctrl.setPublished);
 router.put("/:id/group",           adminAuth, ctrl.updateGroup);
 router.put("/:id",                 adminAuth, upload.any(), ctrl.update);
 router.delete("/:id",              adminAuth, ctrl.remove);
