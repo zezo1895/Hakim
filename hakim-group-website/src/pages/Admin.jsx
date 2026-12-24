@@ -44,6 +44,18 @@ import {
 } from "lucide-react";
 import AluminiumForm from "../components/admin/AluminiumForm";
 import WoodFinishesModal from "../components/admin/WoodFinishesModal";
+import AdminSidebar from "../components/admin/AdminSidebar";
+import AdminOverview from "../components/admin/AdminOverview";
+import BranchesAdmin from "../components/admin/BranchesAdmin";
+import CertificatesAdmin from "../components/admin/CertificatesAdmin";
+import CataloguesAdmin from "../components/admin/CataloguesAdmin";
+import ClientsAdmin from "../components/admin/ClientsAdmin";
+import NewsAdmin from "../components/admin/NewsAdmin";
+import ManufacturingAdmin from "../components/admin/ManufacturingAdmin";
+import QuotesAdmin from "../components/admin/QuotesAdmin";
+import SettingsPoliciesAdmin from "../components/admin/SettingsPoliciesAdmin";
+import UsersAdmin from "../components/admin/UsersAdmin";
+import { ADMIN_USER_KEY, getAdminUser } from "../components/admin/adminApi";
 import {
   getStoredAluminiumProducts,
   saveStoredAluminiumProducts,
@@ -55,6 +67,26 @@ import { uploadFileToImageKit } from "../utils/uploadToImageKit";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 const ADMIN_AUTH_KEY = "hakim_admin_token";
+
+// Client-side JWT expiry pre-check (UX only — server remains authoritative)
+function hasUnexpiredToken() {
+  try {
+    const token = localStorage.getItem(ADMIN_AUTH_KEY);
+    if (!token) return false;
+    const parts = token.split(".");
+    if (parts.length !== 3) return false;
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (payload.exp && payload.exp * 1000 <= Date.now()) {
+      localStorage.removeItem(ADMIN_AUTH_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let onAuthExpiredCallback = null;
 
 // ─────────────────────────────────────────────────────────────
 // Reusable helpers
@@ -83,7 +115,7 @@ const apiFetch = (path, opts = {}) => {
   }).then(res => {
     if (res.status === 401 || res.status === 403) {
       localStorage.removeItem(ADMIN_AUTH_KEY);
-      window.location.reload();
+      if (typeof onAuthExpiredCallback === "function") { onAuthExpiredCallback(); }
     }
     return res;
   });
@@ -328,6 +360,7 @@ function MiniManager({
   onEdit,
   placeholder = "اسم جديد...",
 }) {
+  const [username, setUsername] = useState("");
   const [input, setInput] = useState("");
   const [editing, setEditing] = useState(null);
 
@@ -2142,6 +2175,7 @@ function SettingsPanel({ types, materialGroups, groups, onRefresh, toast, produc
 // Admin Login
 // ─────────────────────────────────────────────────────────────
 function AdminLogin({ onSuccess }) {
+  const [username, setUsername] = useState("");
   const [input, setInput] = useState("");
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -2154,11 +2188,12 @@ function AdminLogin({ onSuccess }) {
       const res = await fetch(`${API}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: input })
+        body: JSON.stringify({ username: username.trim() || undefined, password: input })
       });
       if (res.ok) {
         const data = await res.json();
         localStorage.setItem(ADMIN_AUTH_KEY, data.token);
+        if (data.user) { localStorage.setItem(ADMIN_USER_KEY, JSON.stringify(data.user)); }
         onSuccess();
       } else {
         setError(true);
@@ -2185,7 +2220,15 @@ function AdminLogin({ onSuccess }) {
         <h1 className="text-gray-800 font-black text-xl mb-1">
           لوحة تحكم حكيم جروب
         </h1>
-        <p className="text-gray-400 text-sm mb-6">ادخل كود الدخول للمتابعة</p>
+        <p className="text-gray-400 text-sm mb-5">سجّل دخولك بحساب الإدارة أو بكود المدير العام</p>
+        <input
+          type="text"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder="اسم المستخدم (اختياري للمدير العام)"
+          dir="ltr"
+          className="w-full text-center border border-gray-200 focus:border-brand-blue rounded-2xl py-2.5 px-4 outline-none mb-2.5 text-sm transition-colors"
+        />
         <input
           type="password"
           value={input}
@@ -2684,9 +2727,21 @@ function AluminiumCategoriesModal({ isOpen, onClose, grouped, onRefresh, toast, 
 export default function Admin() {
   const [params] = useSearchParams();
 
-  const [authed, setAuthed] = useState(() => {
-    return !!localStorage.getItem(ADMIN_AUTH_KEY);
-  });
+  const [authed, setAuthed] = useState(() => hasUnexpiredToken());
+  const [sessionExpiredMsg, setSessionExpiredMsg] = useState("");
+  const [activeSection, setActiveSection] = useState("products");
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [adminUser, setAdminUser] = useState(() => getAdminUser());
+
+  useEffect(() => {
+    onAuthExpiredCallback = () => {
+      setAuthed(false);
+      setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى.");
+    };
+    return () => {
+      onAuthExpiredCallback = null;
+    };
+  }, []);
   const [products, setProducts] = useState([]);
   const [types, setTypes] = useState([]);
   const [materialGroups, setMaterialGroups] = useState([]);
@@ -2714,6 +2769,7 @@ export default function Admin() {
   const [filterMaterialCat, setFilterMaterialCat] = useState("");
   const [filterMaterial, setFilterMaterial] = useState("");
   const [filterGroup, setFilterGroup] = useState("");
+  const [qaFilter, setQaFilter] = useState("");
   const [sortMode, setSortMode] = useState(false);
   const [savingOrder, setSavingOrder] = useState(false);
   const [selectedIds, setSelectedIds] = useState([]);
@@ -2847,6 +2903,49 @@ export default function Admin() {
     );
   }, []);
 
+  const duplicateNameSet = useMemo(() => {
+    const counts = new Map();
+    for (const p of products) {
+      const key = String(p.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+      if (key) counts.set(key, (counts.get(key) || 0) + 1);
+    }
+    const dups = new Set();
+    for (const [k, c] of counts.entries()) {
+      if (c > 1) dups.add(k);
+    }
+    return dups;
+  }, [products]);
+
+  const matchesQaFilter = useCallback(
+    (p, filterKey) => {
+      if (filterKey === "missing_size") {
+        const s = String(p.size || "").trim();
+        return !s || s === "-";
+      }
+      if (filterKey === "drafts") {
+        return p.is_published === 0 || p.is_published === false;
+      }
+      if (filterKey === "missing_pack") {
+        return !String(p.pack_carton || "").trim();
+      }
+      if (filterKey === "duplicate_name") {
+        const key = String(p.name || "").trim().toLowerCase().replace(/\s+/g, " ");
+        return Boolean(key) && duplicateNameSet.has(key);
+      }
+      return true;
+    },
+    [duplicateNameSet],
+  );
+
+  const qaCounts = useMemo(() => {
+    return {
+      missing_size: products.filter((p) => matchesQaFilter(p, "missing_size")).length,
+      drafts: products.filter((p) => matchesQaFilter(p, "drafts")).length,
+      missing_pack: products.filter((p) => matchesQaFilter(p, "missing_pack")).length,
+      duplicate_name: products.filter((p) => matchesQaFilter(p, "duplicate_name")).length,
+    };
+  }, [products, matchesQaFilter]);
+
   // ── اختيار الكل ──
   const toggleSelectAll = useCallback(() => {
     const visibleIds = sortMode
@@ -2864,7 +2963,7 @@ export default function Admin() {
             const matchM = !filterMaterial || p.material_id === filterMaterial;
             const matchMCat = !filterMaterialCat || materialGroups.find(c => c.id === filterMaterialCat)?.materials?.some(m => m.id === p.material_id);
             const matchG = !filterGroup || p.group_id === filterGroup;
-            return matchSector && matchS && matchT && matchM && matchMCat && matchG;
+            return matchSector && matchS && matchT && matchM && matchMCat && matchG && (!qaFilter || matchesQaFilter(p, qaFilter));
           })
           .map((p) => p.id);
 
@@ -2874,7 +2973,7 @@ export default function Admin() {
     } else {
       setSelectedIds((prev) => [...new Set([...prev, ...visibleIds])]);
     }
-  }, [products, search, filterSector, filterType, filterMaterial, filterMaterialCat, filterGroup, selectedIds, sortMode, materialGroups]);
+  }, [products, search, filterSector, filterType, filterMaterial, filterMaterialCat, filterGroup, qaFilter, matchesQaFilter, selectedIds, sortMode, materialGroups]);
 
   // ── إلغاء التحديد ──
   const clearSelection = useCallback(() => setSelectedIds([]), []);
@@ -2973,7 +3072,7 @@ export default function Admin() {
         const matchM = !filterMaterial || p.material_id === filterMaterial;
         const matchMCat = !filterMaterialCat || materialGroups.find(c => c.id === filterMaterialCat)?.materials?.some(m => m.id === p.material_id);
         const matchG = !filterGroup || p.group_id === filterGroup;
-        return matchSector && matchS && matchT && matchM && matchMCat && matchG;
+        return matchSector && matchS && matchT && matchM && matchMCat && matchG && (!qaFilter || matchesQaFilter(p, qaFilter));
       });
 
   const problemProducts = useMemo(() => {
@@ -2995,7 +3094,7 @@ export default function Admin() {
     setLoading(true);
     try {
       const [p, t, m, g, ml] = await Promise.all([
-        apiFetch("").then((r) => {
+        apiFetch("?includeUnpublished=true").then((r) => {
           if (!r.ok) throw new Error(`Failed to fetch products: ${r.status}`);
           return r.json();
         }),
@@ -3075,6 +3174,31 @@ export default function Admin() {
     }
   };
 
+  // ── تبديل حالة النشر (منشور / مسودة مخفية) ──
+  const handleTogglePublish = async (p) => {
+    const currentlyPublished = p.is_published !== 0 && p.is_published !== false;
+    const nextPublished = !currentlyPublished;
+    try {
+      const res = await apiFetch(`/${p.id}/publish`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ is_published: nextPublished }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "فشل تحديث حالة النشر");
+      }
+      setProducts((prev) =>
+        prev.map((item) =>
+          item.id === p.id ? { ...item, is_published: nextPublished ? 1 : 0 } : item
+        )
+      );
+      notify(nextPublished ? "تم نشر المنتج للزوار" : "تم تحويل المنتج لمسودة مخفية");
+    } catch (err) {
+      notify(err.message || "فشل تحديث حالة النشر", "error");
+    }
+  };
+
   // ── حذف منتج ──
   const handleDelete = async () => {
     try {
@@ -3100,10 +3224,133 @@ export default function Admin() {
     setDeleteId(null);
   };
 
-  if (!authed) return <AdminLogin onSuccess={() => setAuthed(true)} />;
+  if (!authed) {
+    return (
+      <div className="relative">
+        {sessionExpiredMsg && (
+          <div
+            dir="rtl"
+            className="fixed top-24 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs sm:text-sm font-bold shadow-md"
+          >
+            {sessionExpiredMsg}
+          </div>
+        )}
+        <AdminLogin
+          onSuccess={() => {
+            setSessionExpiredMsg("");
+            setAdminUser(getAdminUser());
+            setAuthed(true);
+          }}
+        />
+      </div>
+    );
+  }
+
+  const handleLogout = () => {
+    localStorage.removeItem(ADMIN_AUTH_KEY);
+    localStorage.removeItem(ADMIN_USER_KEY);
+    setAuthed(false);
+  };
+
+  const handleSelectSection = (key) => {
+    if (key === "ai-seo") {
+      setShowAISettings(true);
+      return;
+    }
+    setActiveSection(key);
+  };
 
   return (
-    <div dir="rtl" className="pt-20 min-h-screen bg-gray-50">
+    <div dir="rtl" className="pt-20 min-h-screen bg-gray-50 flex">
+      <AdminSidebar
+        activeSection={activeSection}
+        onSelectSection={handleSelectSection}
+        user={adminUser}
+        onLogout={handleLogout}
+        mobileOpen={mobileSidebarOpen}
+        onCloseMobile={() => setMobileSidebarOpen(false)}
+      />
+      <div className="flex-1 min-w-0">
+      {/* Mobile Sidebar Bar */}
+      <div className="lg:hidden sticky top-20 z-30 bg-slate-900 text-white px-4 py-2.5 flex items-center justify-between shadow">
+        <button
+          type="button"
+          onClick={() => setMobileSidebarOpen(true)}
+          className="text-xs font-bold bg-white/10 px-3 py-1.5 rounded-lg hover:bg-white/20"
+        >
+          ☰ أقسام لوحة الإدارة (10)
+        </button>
+        <span className="text-xs text-slate-300 font-semibold">{adminUser?.full_name || "المدير العام"}</span>
+      </div>
+      {activeSection === "overview" && (
+        <div className="p-4 sm:p-6 max-w-7xl mx-auto">
+          <AdminOverview
+            user={adminUser}
+            onNavigate={handleSelectSection}
+            onNotify={notify}
+            onAuthExpired={() => {
+              setAuthed(false);
+              setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى.");
+            }}
+          />
+        </div>
+      )}
+      {activeSection === "branches" && (
+        <BranchesAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "certificates" && (
+        <CertificatesAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "catalogues" && (
+        <CataloguesAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "clients" && (
+        <ClientsAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "news" && (
+        <NewsAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "manufacturing" && (
+        <ManufacturingAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "quotes" && (
+        <QuotesAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "settings" && (
+        <SettingsPoliciesAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "users" && (
+        <UsersAdmin
+          onNotify={notify}
+          onAuthExpired={() => { setAuthed(false); setSessionExpiredMsg("انتهت صلاحية الجلسة، يرجى تسجيل الدخول مرة أخرى."); }}
+        />
+      )}
+      {activeSection === "products" && (
+      <div>
       {/* الهيدر */}
       <div className="bg-brand-blue text-white py-10 px-4 sm:px-8">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
@@ -3397,6 +3644,51 @@ export default function Admin() {
               </button>
             );
           })}
+        </div>
+
+        {/* شريط تنبيهات الجودة (T-30 Data QA) */}
+        <div className="flex flex-wrap items-center gap-2 bg-amber-50/70 border border-amber-200/70 rounded-2xl px-4 py-2.5">
+          <span className="text-xs font-black text-amber-800 ml-1">فحص الجودة (QA):</span>
+          {[
+            { id: "missing_size", label: "بدون مقاس / -", count: qaCounts.missing_size },
+            { id: "drafts", label: "مسودات (مخفي)", count: qaCounts.drafts },
+            { id: "missing_pack", label: "بدون تعبئة كرتونة", count: qaCounts.missing_pack },
+            { id: "duplicate_name", label: "أسماء مكررة", count: qaCounts.duplicate_name },
+          ].map((item) => {
+            const active = qaFilter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setQaFilter((prev) => (prev === item.id ? "" : item.id))}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition ${
+                  active
+                    ? "bg-amber-600 text-white border-amber-600 shadow-sm"
+                    : item.count > 0
+                    ? "bg-white text-amber-900 border-amber-300 hover:bg-amber-100"
+                    : "bg-white/60 text-gray-400 border-gray-200"
+                }`}
+              >
+                <span>{item.label}</span>
+                <span
+                  className={`font-mono px-1.5 py-0.5 rounded-full text-[10px] ${
+                    active ? "bg-white/25 text-white" : "bg-amber-100 text-amber-800"
+                  }`}
+                >
+                  {item.count}
+                </span>
+              </button>
+            );
+          })}
+          {qaFilter && (
+            <button
+              type="button"
+              onClick={() => setQaFilter("")}
+              className="text-xs font-bold text-red-600 hover:underline mr-auto"
+            >
+              مسح الفلتر ×
+            </button>
+          )}
         </div>
 
         {/* شريط تصنيفات الألومنيوم السريع عند اختيار قطاع الألومنيوم */}
@@ -3749,8 +4041,15 @@ export default function Admin() {
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 font-semibold text-gray-800 max-w-[180px] truncate">
-                        {p.name}
+                      <td className="px-4 py-3 font-semibold text-gray-800 max-w-[200px]">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{p.name}</span>
+                          {(p.is_published === 0 || p.is_published === false) && (
+                            <span className="shrink-0 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              مسودة
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3 font-mono text-gray-500 text-xs">
                         {p.code || "—"}
@@ -3803,7 +4102,32 @@ export default function Admin() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex gap-1 opacity-100 sm:opacity-75 group-hover:opacity-100 transition-opacity">
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePublish(p)}
+                            className={`p-2 rounded-lg transition-colors ${
+                              p.is_published === 0 || p.is_published === false
+                                ? "bg-amber-50 text-amber-700 hover:bg-amber-100"
+                                : "hover:bg-emerald-50 text-emerald-600"
+                            }`}
+                            title={
+                              p.is_published === 0 || p.is_published === false
+                                ? "نشر المنتج للزوار"
+                                : "إخفاء المنتج (تحويل لمسودة)"
+                            }
+                            aria-label={
+                              p.is_published === 0 || p.is_published === false
+                                ? "نشر المنتج للزوار"
+                                : "إخفاء المنتج"
+                            }
+                          >
+                            {p.is_published === 0 || p.is_published === false ? (
+                              <EyeOff size={15} />
+                            ) : (
+                              <CheckCircle2 size={15} />
+                            )}
+                          </button>
                           <button
                             onClick={() => {
                               setViewProduct(p);
@@ -3970,9 +4294,7 @@ export default function Admin() {
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {toast && <Toast {...toast} onClose={() => setToast(null)} />}
-      </AnimatePresence>
+
 
       <AnimatePresence>
         {deleteManualLidConfirm && (
@@ -4057,6 +4379,12 @@ export default function Admin() {
         )}
       </AnimatePresence>
 
+      </div>
+      )}
+      <AnimatePresence>
+        {toast && <Toast {...toast} onClose={() => setToast(null)} />}
+      </AnimatePresence>
+
       {/* Analytics Modal */}
       {showAnalytics && (
         <AnalyticsModal
@@ -4095,6 +4423,7 @@ export default function Admin() {
           apiFetch={apiFetch}
         />
       )}
+      </div>
     </div>
   );
 }

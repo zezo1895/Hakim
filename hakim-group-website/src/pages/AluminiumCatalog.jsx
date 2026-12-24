@@ -13,9 +13,11 @@ import {
   Layers,
   CheckCircle2,
   SlidersHorizontal,
+  Download,
 } from "lucide-react";
 import { Helmet } from "react-helmet-async";
 import Loader from "../components/Loader";
+import ProductSkeleton from "../components/ProductSkeleton";
 import AluminiumCardViewer3D from "../components/AluminiumCardViewer3D";
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
@@ -57,7 +59,9 @@ export default function AluminiumCatalog() {
               console.debug("Fallback fetch error:", e);
             }
           }
-          const dbAluminiumProducts = Array.isArray(data) ? data.filter(isAluminiumProduct) : [];
+          const dbAluminiumProducts = Array.isArray(data)
+            ? data.filter((p) => isAluminiumProduct(p) && p.is_published !== 0 && p.is_published !== false)
+            : [];
           setProducts(dbAluminiumProducts);
         }
 
@@ -150,7 +154,12 @@ export default function AluminiumCatalog() {
   };
 
   if (loading) {
-    return <Loader label="جاري تحميل كتالوج قطاعات الألومنيوم..." />;
+    return (
+      <div dir="rtl" className="pt-28 pb-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto min-h-screen">
+        <div className="h-8 w-64 rounded-xl bg-slate-200 animate-pulse mx-auto mb-8" />
+        <ProductSkeleton count={8} cols="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" />
+      </div>
+    );
   }
 
   return (
@@ -196,6 +205,17 @@ export default function AluminiumCatalog() {
               <Box size={14} className="text-brand-blue" />
               دعم ملفات CAD بصيغة GLB
             </span>
+          </div>
+
+          <div className="mt-5 flex items-center justify-center gap-3">
+            <a
+              href="/catalogs/hakim-aluminium-profiles-catalog.pdf"
+              download="Hakim-Aluminium-Profiles-Catalog-2026.pdf"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-2xl bg-brand-blue hover:bg-brand-blueDark text-white text-xs sm:text-sm font-bold shadow-sm transition-all"
+            >
+              <Download size={16} />
+              <span>تحميل كتالوج قطاعات الألومنيوم الهندسية (PDF)</span>
+            </a>
           </div>
         </div>
       </section>

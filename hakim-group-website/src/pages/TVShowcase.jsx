@@ -31,7 +31,7 @@ import {
   CheckCircle2,
   RotateCcw,
 } from "lucide-react";
-import logo from "../assets/product_1079686086__employee.png";
+import logo from "../assets/hakim-logo.png";
 
 // ────────────────────────────────────────────────────────────────
 // تنويعات حركة Ken Burns — بدل زوم واحد ثابت، بندوّر على مجموعة

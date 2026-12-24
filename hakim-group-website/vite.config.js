@@ -56,6 +56,7 @@ export default defineConfig({
         ]
       },
       workbox: {
+        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
         runtimeCaching: [
           {
@@ -73,7 +74,7 @@ export default defineConfig({
             }
           },
           {
-            urlPattern: /^https:\/\/hakim-production-[a-z0-9]+\.up\.railway\.app\/api\/.*/i,
+            urlPattern: /^https:\/\/hakim-u38z-rho\.vercel\.app\/api\/.*/i,
             handler: 'NetworkFirst',
             options: {
               cacheName: 'api-cache',
@@ -129,7 +130,7 @@ export default defineConfig({
     allowedHosts: true,
     proxy: {
       '/api': {
-        target: 'https://hakim-production-5171.up.railway.app',
+        target: 'https://hakim-u38z-rho.vercel.app',
         changeOrigin: true,
         secure: false,
       },

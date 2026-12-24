@@ -78,17 +78,54 @@ async function getCachedProductsContext() {
       LEFT JOIN product_types       pt ON pt.id = p.type_id
       LEFT JOIN materials           m  ON m.id  = p.material_id
       LEFT JOIN material_categories mc ON mc.id = m.category_id
+      WHERE COALESCE(p.is_published, 1) = 1
       ORDER BY p.sort_order ASC
       LIMIT 500
-    `);
+    `).catch(async () => {
+      // Fallback before is_published migration
+      return db.query(`
+        SELECT p.name, p.code, p.size, p.temp,
+               pt.name AS type_name,
+               m.name  AS material_name,
+               mc.name AS material_category
+        FROM products p
+        LEFT JOIN product_types       pt ON pt.id = p.type_id
+        LEFT JOIN materials           m  ON m.id  = p.material_id
+        LEFT JOIN material_categories mc ON mc.id = m.category_id
+        ORDER BY p.sort_order ASC
+        LIMIT 500
+      `);
+    });
 
+    const parts = [];
     if (rows && rows.length > 0) {
-      cachedProductsContext = rows.map(p => 
+      parts.push("المنتجات:\n" + rows.map(p =>
         `- ${p.name || ''} | كود: ${p.code || '—'} | نوع: ${p.type_name || '—'} | خامة: ${p.material_name || '—'} (${p.material_category || '—'}) | مقاس: ${p.size || '—'} | حرارة: ${p.temp || '—'}`
-      ).join('\n');
+      ).join('\n'));
     } else {
-      cachedProductsContext = "لا توجد منتجات متاحة حالياً في قاعدة البيانات.";
+      parts.push("لا توجد منتجات متاحة حالياً في قاعدة البيانات.");
     }
+
+    // RAG enrichment (T-32): include real published branches & certificates
+    try {
+      const [branches] = await db.query("SELECT type, name_ar, city_ar, governorate, address_ar, mobile, hours FROM branches WHERE is_published = 1 ORDER BY sort_order ASC LIMIT 60");
+      if (branches && branches.length > 0) {
+        parts.push("\nالفروع والمصانع:\n" + branches.map(b =>
+          `- [${b.type === 'factory' ? 'مصنع' : 'فرع'}] ${b.name_ar} (${b.governorate || b.city_ar || ''}) | العنوان: ${b.address_ar} | هاتف: ${b.mobile || '—'} | مواعيد: ${b.hours || '—'}`
+        ).join('\n'));
+      }
+    } catch {}
+
+    try {
+      const [certs] = await db.query("SELECT code, title_ar, issuer, expires_at FROM certificates WHERE is_published = 1 ORDER BY sort_order ASC LIMIT 20");
+      if (certs && certs.length > 0) {
+        parts.push("\nالشهادات والاعتمادات الرسمية:\n" + certs.map(c =>
+          `- ${c.title_ar} (${c.code || ''}) | الجهة: ${c.issuer || '—'} | سارية حتى: ${c.expires_at || '—'}`
+        ).join('\n'));
+      }
+    } catch {}
+
+    cachedProductsContext = parts.join('\n');
     lastProductsCacheTime = now;
   } catch (err) {
     console.error("Database error fetching products for AI:", err.message);

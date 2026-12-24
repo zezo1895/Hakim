@@ -12,17 +12,22 @@ export async function uploadFileToImageKit(file, folder, apiBaseUrl, authHeaders
 
   const lowerName = (file.name || "").toLowerCase();
   const isGlb = lowerName.endsWith(".glb");
+  const isPdf = lowerName.endsWith(".pdf") || file.type === "application/pdf";
 
   if (isGlb) {
     if (file.size > MAX_GLB_SIZE_BYTES) {
       throw new Error("حجم ملف المجسم يتجاوز الحد المسموح به (30 ميجابايت).");
+    }
+  } else if (isPdf) {
+    if (file.size > MAX_GLB_SIZE_BYTES) {
+      throw new Error("حجم ملف PDF يتجاوز الحد المسموح به (30 ميجابايت).");
     }
   } else {
     const isImage =
       (file.type && file.type.startsWith("image/")) ||
       /\.(jpe?g|png|webp|gif|svg)$/i.test(lowerName);
     if (!isImage) {
-      throw new Error("يسمح فقط بملفات الصور أو ملفات 3D بصيغة .glb");
+      throw new Error("يسمح فقط بملفات الصور أو PDF أو ملفات 3D بصيغة .glb");
     }
     if (file.size > MAX_IMAGE_SIZE_BYTES) {
       throw new Error("حجم الصورة يتجاوز الحد المسموح به (8 ميجابايت).");

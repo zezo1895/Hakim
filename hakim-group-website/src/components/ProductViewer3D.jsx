@@ -374,9 +374,12 @@ export default function ProductViewer3D({
     dracoLoader.setDecoderPath("/draco/gltf/");
     loader.setDRACOLoader(dracoLoader);
 
-    const modelToLoad =
-      modelUrl ||
-      "https://ik.imagekit.io/wdtbpfrpv/hakim/aluminium/models/666-3c37052b-b6c1-4b6e-b5bd-b3468f282811.glb";
+    if (!modelUrl) {
+      setIsLoading(false);
+      setHasError(true);
+      return;
+    }
+    const modelToLoad = modelUrl;
 
     loader.load(
       modelToLoad,
@@ -431,14 +434,18 @@ export default function ProductViewer3D({
         dimGroup.visible = showDimensions;
         scene.add(dimGroup);
 
-        // تقريب الكاميرا وضبط المنظور لملء المشهد بوضوح وتفادي البعد المبالغ فيه
+        // تقريب الكاميرا وضبط المنظور مع هامش أمان واسع حتى لا يُقصّ خط أو شارة الارتفاع الخضراء (mm)
+        const dimBox = new THREE.Box3().setFromObject(dimGroup);
+        dimBox.union(centeredBox);
+        const dimSize = dimBox.getSize(new THREE.Vector3());
+        const framingDim = Math.max(dimSize.x, dimSize.y, dimSize.z, maxDim);
         const fov = camera.fov * (Math.PI / 180);
-        const fitDistance = (maxDim / 2) / Math.tan(fov / 2);
-        // مضاعف 1.15 يقرّب المجسم بشكل كبير مع إعطاء مساحة متناسقة لخطوط الأبعاد
-        const targetDistance = fitDistance * 1.15;
-        const dir = new THREE.Vector3(0.68, 0.48, 0.85).normalize();
+        const fitDistance = (framingDim / 2) / Math.tan(fov / 2);
+        const targetDistance = fitDistance * 1.18;
+        const dir = new THREE.Vector3(0.68, 0.45, 0.85).normalize();
         camera.position.copy(dir.multiplyScalar(targetDistance));
-        controls.target.set(0, 0, 0);
+        const dimCenter = dimBox.getCenter(new THREE.Vector3());
+        controls.target.copy(dimCenter);
         controls.update();
 
         // Apply selected architectural finish

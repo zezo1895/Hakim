@@ -1,5 +1,6 @@
 // src/pages/Quality.jsx
 import { motion } from "framer-motion";
+import { Helmet } from "react-helmet-async";
 import { ShieldCheck, FlaskConical, Truck, Recycle } from "lucide-react";
 
 const pillars = [
@@ -12,6 +13,17 @@ const pillars = [
 export default function Quality() {
   return (
     <div dir="rtl" className="pt-20 min-h-screen">
+      <Helmet>
+        <title>الجودة والسلامة الصناعية | مجموعة حكيم</title>
+        <meta
+          name="description"
+          content="منظومة الجودة الشاملة والسلامة الغذائية في مجموعة حكيم. شهادات ISO 9001 و ISO 22000 ومختبرات الفحص الكيميائي والميكانيكي."
+        />
+        <link rel="canonical" href="https://hakim-chi.vercel.app/quality" />
+        <meta property="og:title" content="الجودة والسلامة الصناعية | مجموعة حكيم" />
+        <meta property="og:description" content="أعلى معايير الرقابة والمختبرات المتطورة لضمان مطابقة المواصفات القياسية العالمية." />
+        <meta property="og:url" content="https://hakim-chi.vercel.app/quality" />
+      </Helmet>
       {/* Header */}
       <section className="bg-brand-blue text-white py-16 px-4 sm:px-6 lg:px-8 text-center">
         <motion.span

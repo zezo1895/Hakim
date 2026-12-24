@@ -1,17 +1,20 @@
 // src/components/Navbar.jsx
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence, useScroll, useSpring, useReducedMotion } from "framer-motion";
-import { Menu, X, Phone, ArrowUpRight, ChevronDown, Box, Package, ShieldCheck, ArrowLeft, Sparkles } from "lucide-react";
-import logo from "../assets/product_1079686086__employee.png";
+import { Menu, X, Phone, ArrowUpRight, ChevronDown, Box, Package, ShieldCheck, Globe } from "lucide-react";
+import logo from "../assets/hakim-logo.png";
+import { useSiteSettings } from "../context/SiteSettingsContext";
+import { useLanguage } from "../context/LanguageContext";
 
 const navLinks = [
-  { label: "الرئيسية",        to: "/" },
-  { label: "عن المجموعة",      to: "/about" },
-  { label: "المنتجات",        to: "/products", hasDropdown: true },
-  { label: "الجودة والسلامة", to: "/quality" },
-  { label: "الشهادات",        to: "/certificates" },
-  { label: "اتصل بنا",        to: "/contact" },
+  { label: "الرئيسية", labelEn: "Home", to: "/" },
+  { label: "عن المجموعة", labelEn: "About", to: "/about" },
+  { label: "المنتجات", labelEn: "Products", to: "/products", hasDropdown: true },
+  { label: "الكتالوجات (PDF)", labelEn: "Catalogs", to: "/catalogs" },
+  { label: "الجودة والسلامة", labelEn: "Quality", to: "/quality" },
+  { label: "الشهادات", labelEn: "Certificates", to: "/certificates" },
+  { label: "اتصل بنا", labelEn: "Contact", to: "/contact" },
 ];
 
 export const productSectors = [
@@ -42,14 +45,35 @@ export const productSectors = [
   
 ];
 
-const WHATSAPP = "https://wa.me/201144505575?text=أريد طلب تسعير";
-
 export default function Navbar() {
+  const { buildWhatsAppUrl } = useSiteSettings();
+  const { isEn, toggleLang, t } = useLanguage();
+  const whatsappUrl = buildWhatsAppUrl(t("أريد طلب تسعير", "I would like to request a quote"));
   const [isOpen, setIsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [productsDropdownOpen, setProductsDropdownOpen] = useState(false);
   const [mobileProductsOpen, setMobileProductsOpen] = useState(true);
+  const dropdownRef = useRef(null);
   const location = useLocation();
+
+  // Close desktop products dropdown on outside click or Escape key
+  useEffect(() => {
+    if (!productsDropdownOpen) return;
+    const onDocClick = (e) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+        setProductsDropdownOpen(false);
+      }
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") setProductsDropdownOpen(false);
+    };
+    document.addEventListener("mousedown", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [productsDropdownOpen]);
   const shouldReduceMotion = useReducedMotion();
 
   const { scrollYProgress } = useScroll();
@@ -120,18 +144,19 @@ export default function Navbar() {
                   return (
                     <div
                       key={link.to}
+                      ref={dropdownRef}
                       className="relative"
-                      onMouseEnter={() => setProductsDropdownOpen(true)}
-                      onMouseLeave={() => setProductsDropdownOpen(false)}
                     >
                       <button
                         type="button"
+                        aria-expanded={productsDropdownOpen}
+                        aria-haspopup="menu"
                         onClick={() => setProductsDropdownOpen((v) => !v)}
                         className={`relative px-3.5 py-2 text-sm font-semibold transition-colors duration-200 flex items-center gap-1.5 rounded-lg ${
                           active ? "text-brand-blue font-bold" : "text-slate-600 hover:text-brand-blue"
                         }`}
                       >
-                        <span>{link.label}</span>
+                        <span>{isEn ? link.labelEn : link.label}</span>
                         <ChevronDown
                           size={14}
                           className={`transition-transform duration-200 ${productsDropdownOpen ? "rotate-180 text-brand-blue" : "text-slate-400"}`}
@@ -191,6 +216,7 @@ export default function Navbar() {
                                   );
                                 })}
                               </div>
+
                             </div>
                           </motion.div>
                         )}
@@ -207,7 +233,7 @@ export default function Navbar() {
                       active ? "text-brand-blue font-bold" : "text-slate-600 hover:text-brand-blue"
                     }`}
                   >
-                    <span>{link.label}</span>
+                    <span>{isEn ? link.labelEn : link.label}</span>
                     {active && (
                       <motion.span
                         layoutId={shouldReduceMotion ? undefined : "navbarUnderline"}
@@ -220,38 +246,40 @@ export default function Navbar() {
               })}
             </nav>
 
-            {/* Actions / CTA Button */}
-            <div className="hidden lg:flex items-center gap-3">
+            {/* Actions / Language Switcher & CTA Button */}
+            <div className="hidden lg:flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={toggleLang}
+                aria-label={isEn ? "التبديل للعربية" : "Switch to English"}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:border-brand-blue hover:text-brand-blue transition-colors"
+              >
+                <Globe size={14} />
+                <span>{isEn ? "AR" : "EN"}</span>
+              </button>
               <a
-                href={WHATSAPP}
+                href={whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white bg-brand-green hover:bg-brand-greenDark shadow-sm hover:shadow transition-all duration-200"
               >
                 <Phone size={15} />
-                <span>طلب عرض سعر</span>
+                <span>{t("طلب عرض سعر", "Request Quote")}</span>
                 <ArrowUpRight size={14} className="opacity-75 -mr-0.5" />
               </a>
             </div>
 
-            {/* Mobile Menu Trigger */}
+            {/* Mobile Menu Trigger (drawer itself owns the single X close button) */}
             <button
+              type="button"
               onClick={() => setIsOpen((v) => !v)}
-              className="lg:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors"
-              aria-label={isOpen ? "إغلاق القائمة" : "فتح القائمة"}
+              className={`lg:hidden p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-opacity ${
+                isOpen ? "opacity-0 pointer-events-none" : "opacity-100"
+              }`}
+              aria-label="فتح القائمة"
+              aria-expanded={isOpen}
             >
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={isOpen ? "close" : "open"}
-                  initial={{ opacity: 0, rotate: -45 }}
-                  animate={{ opacity: 1, rotate: 0 }}
-                  exit={{ opacity: 0, rotate: 45 }}
-                  transition={{ duration: 0.15 }}
-                  className="block"
-                >
-                  {isOpen ? <X size={22} /> : <Menu size={22} />}
-                </motion.span>
-              </AnimatePresence>
+              <Menu size={22} />
             </button>
           </div>
         </div>
@@ -261,6 +289,7 @@ export default function Navbar() {
           style={{ scaleX }}
           className="absolute bottom-0 right-0 left-0 h-[2px] bg-brand-blue origin-right"
         />
+
       </header>
 
       {/* Mobile Navigation Drawer */}
@@ -291,7 +320,9 @@ export default function Navbar() {
                   <span className="font-extrabold text-sm text-brand-blue">مجموعة حكيم</span>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setIsOpen(false)}
+                  aria-label="إغلاق القائمة"
                   className="p-2 rounded-xl text-slate-500 hover:bg-white hover:text-slate-800 transition-colors"
                 >
                   <X size={20} />
@@ -314,7 +345,7 @@ export default function Navbar() {
                           }`}
                         >
                           <span className="flex items-center gap-2">
-                            <span>{link.label}</span>
+                            <span>{isEn ? link.labelEn : link.label}</span>
                             <span className="text-[10px] px-2 py-0.5 rounded-full bg-brand-blue/10 text-brand-blue font-bold">
                               قطاعات
                             </span>
@@ -377,16 +408,24 @@ export default function Navbar() {
                           : "text-slate-700 hover:bg-slate-50 hover:text-brand-blue"
                       }`}
                     >
-                      <span>{link.label}</span>
+                      <span>{isEn ? link.labelEn : link.label}</span>
                       {active && <span className="w-1.5 h-1.5 rounded-full bg-brand-blue" />}
                     </Link>
                   );
                 })}
               </nav>
 
-              <div className="p-5 border-t border-slate-100 bg-slate-50/50 space-y-3">
+              <div className="p-5 border-t border-slate-100 bg-slate-50/50 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={toggleLang}
+                  className="flex items-center justify-center gap-2 w-full py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:border-brand-blue"
+                >
+                  <Globe size={15} />
+                  <span>{isEn ? "التبديل إلى العربية (RTL)" : "Switch to English (LTR)"}</span>
+                </button>
                 <a
-                  href={WHATSAPP}
+                  href={whatsappUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center justify-center gap-2 w-full py-3 bg-brand-green text-white text-sm font-bold rounded-xl shadow-sm hover:bg-brand-greenDark transition-colors"

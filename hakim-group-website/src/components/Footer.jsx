@@ -1,29 +1,36 @@
 // src/components/Footer.jsx
 import { Link } from "react-router-dom";
-import { Phone, MapPin, Mail, MessageCircle, ArrowUpRight } from "lucide-react";
-import logo from "../assets/product_1079686086__employee.png";
-
-const WHATSAPP = "https://wa.me/201144505575?text=أريد طلب تسعير";
+import { Phone, MapPin, Mail, MessageCircle, ArrowUpRight, Clock } from "lucide-react";
+import logo from "../assets/hakim-logo.png";
+import { useSiteSettings } from "../context/SiteSettingsContext";
 
 const quickLinks = [
   { label: "الصفحة الرئيسية", to: "/" },
-  { label: "عن المجموعة",      to: "/about" },
-  { label: "كتالوج المنتجات",  to: "/products" },
+  { label: "عن المجموعة", to: "/about" },
+  { label: "كتالوج المنتجات", to: "/products" },
+  { label: "تحميل الكتالوجات (PDF)", to: "/catalogs" },
   { label: "الجودة والسلامة", to: "/quality" },
   { label: "شهادات الاعتماد", to: "/certificates" },
-  { label: "تواصل معنا",      to: "/contact" },
+  { label: "خريطة الفروع والمصانع", to: "/branches" },
+  { label: "قدرات التصنيع والجودة", to: "/manufacturing" },
+  { label: "الأخبار والمشاريع", to: "/news" },
+  { label: "تواصل معنا", to: "/contact" },
 ];
 
 const sectors = [
   { label: "قطاع العبوات ومواد التعبئة والتغليف", to: "/products" },
-  { label: "مواسير PVC & HDPE وشبكات البنية", to: "/products?category=مواسير" },
+  { label: "مواسير PVC & HDPE وشبكات البنية", to: "/products?category=%D9%85%D9%88%D8%A7%D8%B3%D9%8A%D8%B1" },
   { label: "بروفيلات الألومنيوم المعمارية والصناعية", to: "/aluminium" },
   { label: "طلب تصنيع مواصفات خاصة", to: "/contact" },
 ];
 
 export default function Footer() {
+  const { settings, buildWhatsAppUrl } = useSiteSettings();
+  const whatsappUrl = buildWhatsAppUrl("أريد طلب تسعير جملة من مجموعة حكيم");
+  const telHref = `tel:${String(settings.hotline_mobile || "").replace(/\s+/g, "")}`;
+
   return (
-    <footer dir="rtl" className="bg-[#f8fafc] text-slate-700 border-t border-slate-200/80 pt-16 pb-8">
+    <footer dir="rtl" className="bg-[#f8fafc] text-slate-700 border-t border-slate-200/80 pt-16 pb-24">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
 
         {/* Top Grid */}
@@ -47,13 +54,50 @@ export default function Footer() {
               </div>
             </Link>
 
-            <p className="text-slate-600 text-sm leading-relaxed mb-6 font-normal">
+            <p className="text-slate-600 text-sm leading-relaxed mb-5 font-normal">
               صرح صناعي رائد في مصر والشرق الأوسط منذ عام 1975. نقدم حلولاً إنتاجية متقدمة في قطاعات البلاستيك، شبكات البنية التحتية، وبروفيلات الألومنيوم بأعلى مواصفات هندسية.
             </p>
 
+            {/* Social Links from site_settings */}
+            <div className="flex items-center gap-2 mb-4 flex-wrap">
+              {settings.socials?.facebook && (
+                <a
+                  href={settings.socials.facebook}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="صفحة فيسبوك مجموعة حكيم"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:border-brand-blue hover:text-brand-blue transition-colors"
+                >
+                  Facebook
+                </a>
+              )}
+              {settings.socials?.instagram && (
+                <a
+                  href={settings.socials.instagram}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="حساب إنستجرام مجموعة حكيم"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:border-brand-blue hover:text-brand-blue transition-colors"
+                >
+                  Instagram
+                </a>
+              )}
+              {settings.socials?.linkedin && (
+                <a
+                  href={settings.socials.linkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label="صفحة لينكدإن مجموعة حكيم"
+                  className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold text-slate-600 hover:border-brand-blue hover:text-brand-blue transition-colors"
+                >
+                  LinkedIn
+                </a>
+              )}
+            </div>
+
             <div className="inline-flex items-center gap-2 text-xs font-bold text-slate-500 bg-white border border-slate-200/90 rounded-lg px-3 py-1.5 w-fit">
               <span className="w-2 h-2 rounded-full bg-brand-green" />
-              <span>مجمعات العاشر من رمضان الصناعية</span>
+              <span>{settings.kpis?.factories || 4} مصانع بالعاشر من رمضان</span>
             </div>
           </div>
 
@@ -65,7 +109,7 @@ export default function Footer() {
             </h4>
             <ul className="space-y-2.5">
               {quickLinks.map((l) => (
-                <li key={l.to}>
+                <li key={l.label}>
                   <Link
                     to={l.to}
                     className="text-slate-600 text-sm hover:text-brand-blue hover:translate-x-1 inline-block transition-all duration-150 font-medium"
@@ -97,7 +141,7 @@ export default function Footer() {
             </ul>
           </div>
 
-          {/* Column 4: Contact & Fast B2B Quotes */}
+          {/* Column 4: Contact & Fast B2B Quotes (Single Source of Truth) */}
           <div>
             <h4 className="font-bold text-sm text-slate-900 mb-4 pb-2 border-b border-slate-200 flex items-center justify-between">
               <span>تواصل مع الإدارة</span>
@@ -107,31 +151,34 @@ export default function Footer() {
             <ul className="space-y-3 mb-6">
               <li className="flex items-start gap-2.5 text-slate-600 text-sm">
                 <MapPin size={16} className="mt-0.5 shrink-0 text-brand-blue" />
-                <span>المنطقة الصناعية، العاشر من رمضان / القاهرة، مصر</span>
+                <span>{settings.hq_address_ar}</span>
               </li>
               <li>
                 <a
-                  href="tel:01144505575"
+                  href={telHref}
                   className="flex items-center gap-2.5 text-slate-600 text-sm hover:text-brand-blue transition-colors font-medium"
                 >
                   <Phone size={16} className="shrink-0 text-brand-blue" />
-                  <span dir="ltr">01144505575</span>
+                  <span dir="ltr" className="font-mono">{settings.hotline_mobile}</span>
                 </a>
               </li>
               <li>
                 <a
-                  href="mailto:info@hakimgroup.com"
+                  href={`mailto:${settings.email}`}
                   className="flex items-center gap-2.5 text-slate-600 text-sm hover:text-brand-blue transition-colors font-medium"
                 >
                   <Mail size={16} className="shrink-0 text-brand-blue" />
-                  <span>info@hakimgroup.com</span>
+                  <span dir="ltr">{settings.email}</span>
                 </a>
+              </li>
+              <li className="flex items-start gap-2.5 text-slate-500 text-xs">
+                <Clock size={15} className="mt-0.5 shrink-0 text-brand-blue" />
+                <span>{settings.working_hours_ar}</span>
               </li>
             </ul>
 
-            {/* Direct WhatsApp Quote Button */}
             <a
-              href={WHATSAPP}
+              href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 w-full py-3 bg-brand-green text-white text-sm font-bold rounded-xl shadow-sm hover:bg-brand-greenDark transition-colors"
@@ -146,11 +193,12 @@ export default function Footer() {
 
         {/* Bottom Sub-footer */}
         <div className="border-t border-slate-200 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500 font-medium">
-          <p>© {new Date().getFullYear()} مجموعة حكيم الصناعية (Hakim Group). جميع الحقوق محفوظة.</p>
-          <div className="flex items-center gap-6">
-            <Link to="/about" className="hover:text-brand-blue transition-colors">عن المجموعة</Link>
-            <Link to="/products" className="hover:text-brand-blue transition-colors">المنتجات</Link>
-            <Link to="/contact" className="hover:text-brand-blue transition-colors">اتصل بنا</Link>
+          <p>© {new Date().getFullYear()} {settings.brand_name_ar} ({settings.brand_name_en}). جميع الحقوق محفوظة.</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            <Link to="/policies#privacy" className="hover:text-brand-blue transition-colors">الخصوصية</Link>
+            <Link to="/policies#terms" className="hover:text-brand-blue transition-colors">الشروط والأحكام</Link>
+            <Link to="/policies#refund" className="hover:text-brand-blue transition-colors">الاسترجاع</Link>
+            <Link to="/policies#cookies" className="hover:text-brand-blue transition-colors">الكوكيز</Link>
           </div>
         </div>
 

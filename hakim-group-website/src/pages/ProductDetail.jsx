@@ -21,19 +21,19 @@ import {
 import Loader from "../components/Loader";
 import { Helmet } from "react-helmet-async";
 import { useQuote } from "../context/QuoteContext";
+import { useSiteSettings } from "../context/SiteSettingsContext";
+import { useLanguage } from "../context/LanguageContext";
 import { getCachedProductDetail } from "../services/productCache";
 import { isAluminiumProduct } from "../data/aluminiumProfiles";
 
-import ProductViewer3D from "../components/ProductViewer3D";
+// True lazy-loading so Three.js (~600KB+) loads ONLY when opening a 3D aluminium profile (T-31)
+const ProductViewer3D = lazy(() => import("../components/ProductViewer3D"));
 
 const API = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
 
-// ⚠️ غيّر الرقم ده برقم الواتساب بتاع الشركة (بصيغة دولية بدون + أو أصفار في الأول)
-// مثال لمصر: 201001234567
-const WHATSAPP_NUMBER = "201144505575";
-
-// بناء رسالة تفصيلية كاملة عن المنتج (الاسم، الكود، الخامة، النوع، المقاس، الحرارة، رابط الصورة، ورابط صفحة المنتج)
-function buildWhatsappMessage(product, imageUrl) {
+// بناء رسالة تفصيلية ديناميكية عن المنتج:
+// للألومنيوم: تقرأ أبعاد الـ 3D الفعلية (autoDimensions -> width_mm×height_mm -> size) بدون أي أرقام ثابتة، وتستبدل "ساخن وبارد" بالسبيكة/التشطيب
+function buildWhatsappMessage(product, imageUrl, { isAluminium = false, autoDimensions = null, finishCode = null } = {}) {
   const lines = [
     "مرحباً، أريد طلب تسعير للمنتج التالي:",
     "",
@@ -41,18 +41,36 @@ function buildWhatsappMessage(product, imageUrl) {
   ];
 
   if (product.code) lines.push(`🔖 *الكود:* ${product.code}`);
-  if (product.material_name) lines.push(`🧱 *الخامة:* ${product.material_name}`);
-  if (product.type_name) lines.push(`🏷️ *النوع:* ${product.type_name}`);
-  if (product.size) lines.push(`📏 *المقاس:* ${product.size}`);
-  if (product.temp) {
-    const tempLabel = product.temp === "both" ? "ساخن وبارد" : product.temp === "hot" ? "ساخن" : "بارد";
-    lines.push(`🌡️ *يتحمل:* ${tempLabel}`);
+
+  if (isAluminium) {
+    lines.push("🏗️ *النوع:* قطاع ألومنيوم هندسي");
+    const dimText =
+      autoDimensions?.widthMm && autoDimensions?.heightMm
+        ? `${autoDimensions.widthMm} × ${autoDimensions.heightMm}${autoDimensions.lengthMm ? ` × ${autoDimensions.lengthMm}` : ""} mm`
+        : product.width_mm && product.height_mm
+          ? `${product.width_mm} × ${product.height_mm}${product.length_mm ? ` × ${product.length_mm}` : ""} mm`
+          : product.size && product.size !== "-"
+            ? product.size
+            : null;
+    if (dimText) lines.push(`📏 *المقاس:* ${dimText}`);
+    const finishText = finishCode
+      ? `سبيكة 6063 — تشطيب ${finishCode}`
+      : "سبيكة 6063 — بودر كوتنج / أنودايز (متاح 265 تشطيب)";
+    lines.push(`🎨 *السبيكة والتشطيب:* ${finishText}`);
+  } else {
+    if (product.material_name) lines.push(`🧱 *الخامة:* ${product.material_name}`);
+    if (product.type_name) lines.push(`🏷️ *النوع:* ${product.type_name}`);
+    if (product.size && product.size !== "-") lines.push(`📏 *المقاس:* ${product.size}`);
+    if (product.temp) {
+      const tempLabel = product.temp === "both" ? "ساخن وبارد" : product.temp === "hot" ? "ساخن" : "بارد";
+      lines.push(`🌡️ *يتحمل:* ${tempLabel}`);
+    }
   }
 
   lines.push("");
   lines.push(`🔗 *رابط المنتج:* ${window.location.href}`);
 
-  if (imageUrl) {
+  if (imageUrl && !String(imageUrl).startsWith("/placeholder")) {
     lines.push(`🖼️ *صورة المنتج:* ${imageUrl}`);
   }
 
@@ -102,6 +120,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
   const [product, setProduct] = useState(null);
   const [relatedProducts, setRelatedProducts] = useState([]);
   const [sameGroupProducts, setSameGroupProducts] = useState([]);
+  const [compatibleContainers, setCompatibleContainers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [activeImg, setActiveImg] = useState(0);
@@ -111,6 +130,9 @@ export default function ProductDetail({ popupId, isPopup = false }) {
   const [searchParams] = useSearchParams();
   const urlFinish = searchParams.get("finish");
   const { addToCart } = useQuote();
+  const { settings } = useSiteSettings();
+  const { pick } = useLanguage();
+  const whatsappNumber = String(settings.whatsapp_number || "201144505900").replace(/[^\d]/g, "");
 
   // إعادة تعيين مؤشر الصورة النشطة عند تغيير المنتج
   useEffect(() => {
@@ -155,12 +177,29 @@ export default function ProductDetail({ popupId, isPopup = false }) {
           fetch(`${API}/products/${id}/view`, { method: "POST" }).catch(console.error);
         }
 
-        // المنتجات من نفس المجموعة (الأصناف المشابهة / المقاسات الأخرى)
-        const siblings = (productData.siblings || []).map((s) => ({
-          ...s,
-          images: s.images || (s.thumbnail ? [{ url: s.thumbnail }] : []),
-        }));
+        // المنتجات من نفس المجموعة (مع حارس صارم لمنع عرض أكواب ورق تحت غطاء بلاستيك)
+        const siblings = (productData.siblings || [])
+          .filter((s) => {
+            if (productData.material_category && s.material_category && s.material_category !== productData.material_category) {
+              return false;
+            }
+            if (productData.type_name && s.type_name && s.type_name !== productData.type_name) {
+              return false;
+            }
+            return true;
+          })
+          .map((s) => ({
+            ...s,
+            images: s.images || (s.thumbnail ? [{ url: s.thumbnail }] : []),
+          }));
         setSameGroupProducts(siblings);
+
+        // علاقة عكسية ثنائية الاتجاه: لو المنتج غطاء، اعرض الأكواب/العبوات المتوافقة معه
+        const revContainers = (productData.compatible_containers || []).map((c) => ({
+          ...c,
+          images: c.images || (c.thumbnail ? [{ url: c.thumbnail }] : []),
+        }));
+        setCompatibleContainers(revContainers);
 
         // منتجات من نفس الخامة من قاعدة البيانات
         let related = (productData.related || []).map((r) => ({
@@ -266,7 +305,37 @@ export default function ProductDetail({ popupId, isPopup = false }) {
         <Helmet>
           <title>{product.name} | مجموعة حكيم الصناعية</title>
           <meta name="description" content={`مواصفات وتفاصيل ${product.name} من مجموعة حكيم الصناعية منذ 1975. الخامة: ${product.material_name || "منتج صناعي"}. ${product.notes || ""}`} />
+          <link rel="canonical" href={`https://hakim-chi.vercel.app/products/${product.id}`} />
+          <meta property="og:title" content={`${product.name} | مجموعة حكيم الصناعية`} />
+          <meta property="og:description" content={`مواصفات وتفاصيل ${product.name}، كود: ${product.code || "-"}. تصنيع مجموعة حكيم بالعاشر من رمضان.`} />
+          <meta property="og:url" content={`https://hakim-chi.vercel.app/products/${product.id}`} />
           {productImages[0] && <meta property="og:image" content={productImages[0]} />}
+          <meta name="twitter:card" content="summary_large_image" />
+          <script type="application/ld+json">
+            {JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "Product",
+              "name": product.name,
+              "image": productImages,
+              "description": product.notes || `مواصفات وتفاصيل ${product.name} من مجموعة حكيم الصناعية منذ 1975.`,
+              "sku": product.code || `HAKIM-${product.id}`,
+              "mpn": product.code || `HAKIM-${product.id}`,
+              "brand": {
+                "@type": "Brand",
+                "name": "مجموعة حكيم الصناعية - Hakim Group"
+              },
+              "category": product.material_category || product.type_name || "منتجات صناعية",
+              "offers": {
+                "@type": "Offer",
+                "url": `https://hakim-chi.vercel.app/products/${product.id}`,
+                "priceCurrency": "EGP",
+                "price": "0",
+                "priceValidUntil": "2026-12-31",
+                "availability": "https://schema.org/InStock",
+                "itemCondition": "https://schema.org/NewCondition"
+              }
+            })}
+          </script>
         </Helmet>
       )}
       {/* Breadcrumb strip */}
@@ -447,13 +516,17 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                     {product.code && (
                       <div className="shrink-0 bg-slate-50 border border-slate-200 rounded-2xl px-5 py-3.5 text-center sm:text-right">
                         <span className="text-[11px] font-bold text-slate-400 block mb-0.5">كود البروفيل الهندسي</span>
-                        <span className="font-mono font-black text-xl text-brand-blue tracking-wide">{product.code}</span>
+                        <span dir="ltr" className="font-mono font-black text-xl text-brand-blue tracking-wide inline-block">{product.code}</span>
                       </div>
                     )}
+                    <div className="shrink-0 bg-emerald-50/70 border border-emerald-200/80 rounded-2xl px-5 py-3.5 text-center sm:text-right">
+                      <span className="text-[11px] font-bold text-emerald-700 block mb-0.5">السبيكة والتشطيب</span>
+                      <span className="font-bold text-sm text-emerald-900">سبيكة 6063 — بودر كوتنج / أنودايز</span>
+                    </div>
                     {autoDimensions && (
                       <div className="shrink-0 bg-blue-50/70 border border-blue-200/80 rounded-2xl px-5 py-3.5 text-center sm:text-right">
                         <span className="text-[11px] font-bold text-blue-600 block mb-0.5">📐 المقاس التلقائي من الـ 3D</span>
-                        <span className="font-mono font-bold text-base text-brand-blue tracking-wide">
+                        <span dir="ltr" className="font-mono font-bold text-base text-brand-blue tracking-wide inline-block">
                           {autoDimensions.widthMm} × {autoDimensions.heightMm} mm
                         </span>
                       </div>
@@ -487,7 +560,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                   )}
 
                   <motion.a
-                    href={`https://wa.me/${WHATSAPP_NUMBER}?text=${buildWhatsappMessage(product, productImages[0])}`}
+                    href={`https://wa.me/${whatsappNumber}?text=${buildWhatsappMessage(product, productImages[0], { isAluminium: true, autoDimensions, finishCode: urlFinish })}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     whileHover={{ scale: 1.02 }}
@@ -596,12 +669,16 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                 {productImages.length > 1 && (
                   <>
                     <button
+                      type="button"
+                      aria-label="الصورة التالية"
                       onClick={nextImage}
                       className="absolute top-1/2 -translate-y-1/2 left-3 bg-white/90 hover:bg-white p-2 rounded-full shadow-lg transition-all hover:scale-110"
                     >
                       <ChevronRight size={20} className="text-gray-700" />
                     </button>
                     <button
+                      type="button"
+                      aria-label="الصورة السابقة"
                       onClick={prevImage}
                       className="absolute top-1/2 -translate-y-1/2 right-3 bg-white/90 hover:bg-white p-2 rounded-full shadow-lg transition-all hover:scale-110"
                     >
@@ -610,13 +687,17 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                   </>
                 )}
 
-                {/* عداد الصور */}
-                <div className="absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs font-mono">
+                {/* عداد الصور — معزول LTR ليظهر 1 / 3 وليس 3 / 1 */}
+                <div
+                  dir="ltr"
+                  style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                  className="absolute bottom-4 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-sm text-white text-xs font-mono"
+                >
                   {activeImg + 1} / {productImages.length}
                 </div>
 
                 {/* بادجات اضافية */}
-                {product.size && (
+                {product.size && String(product.size).trim() !== "-" && (
                   <span className="absolute top-4 right-4 px-3 py-1.5 rounded-full bg-white/95 backdrop-blur-sm text-xs font-bold text-gray-700 shadow-md border border-gray-100">
                     {product.size}
                   </span>
@@ -673,10 +754,10 @@ export default function ProductDetail({ popupId, isPopup = false }) {
               </span>
 
               <h1 className="text-3xl sm:text-4xl font-black text-gray-900 leading-tight mb-3">
-                {product.name}
+                {pick(product, "name")}
               </h1>
 
-              {product.size && (
+              {product.size && String(product.size).trim() !== "-" && (
                 <span className="inline-flex items-center gap-1.5 text-sm font-bold text-gray-500 mb-5">
                   <Ruler size={14} className="text-gray-400" />
                   المقاس: <span className="text-gray-800">{product.size}</span>
@@ -726,9 +807,129 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                         </span>
                       </div>
                     )}
+
+                    {/* نطاق درجة الحرارة بالأرقام (°C) منفصل عن الخامة */}
+                    {(() => {
+                      const mat = String(product.material_name || "").trim().toUpperCase();
+                      const derivedRange =
+                        product.temp_range ||
+                        (mat === "PP"
+                          ? "-20°C → 120°C"
+                          : mat === "PET"
+                            ? "-40°C → 70°C"
+                            : mat === "PS"
+                              ? "-10°C → 85°C"
+                              : mat === "K-RESIN" || mat === "KRESIN"
+                                ? "-10°C → 65°C"
+                                : null);
+                      if (!derivedRange) return null;
+                      return (
+                        <div className="flex items-center justify-between pt-3 border-t border-gray-100">
+                          <span className="text-xs text-gray-400">نطاق التحمل الحراري</span>
+                          <span
+                            dir="ltr"
+                            style={{ direction: "ltr", unicodeBidi: "isolate" }}
+                            className="text-xs font-bold font-mono text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md inline-block"
+                          >
+                            {derivedRange}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
               </div>
+
+              {/* ===== B2B Packaging Specifications Card (T-11) ===== */}
+              {(product.pack_carton ||
+                product.sell_unit ||
+                product.dimensions_mm ||
+                product.weight_g ||
+                product.printable !== null && product.printable !== undefined ||
+                product.moq ||
+                product.colors) && (
+                <div className="mb-6 rounded-2xl border border-blue-100 bg-blue-50/40 p-4 sm:p-5">
+                  <h3 className="text-xs font-extrabold text-brand-blue mb-3">
+                    مواصفات التعبئة والتوريد بالجملة (B2B)
+                  </h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+                    {product.pack_carton && (
+                      <div className="bg-white rounded-xl p-2.5 border border-blue-100/70">
+                        <span className="text-gray-400 block mb-0.5">عدد القطع بالكرتونة</span>
+                        <span className="font-black text-gray-800">{product.pack_carton} قطعة</span>
+                      </div>
+                    )}
+                    {product.sell_unit && (
+                      <div className="bg-white rounded-xl p-2.5 border border-blue-100/70">
+                        <span className="text-gray-400 block mb-0.5">وحدة البيع</span>
+                        <span className="font-black text-gray-800">{product.sell_unit}</span>
+                      </div>
+                    )}
+                    {product.dimensions_mm && (
+                      <div className="bg-white rounded-xl p-2.5 border border-blue-100/70">
+                        <span className="text-gray-400 block mb-0.5">الأبعاد (L×W×H)</span>
+                        <span dir="ltr" className="font-mono font-bold text-gray-800 inline-block">{product.dimensions_mm}</span>
+                      </div>
+                    )}
+                    {product.weight_g && (
+                      <div className="bg-white rounded-xl p-2.5 border border-blue-100/70">
+                        <span className="text-gray-400 block mb-0.5">الوزن / GSM</span>
+                        <span dir="ltr" className="font-mono font-bold text-gray-800 inline-block">{product.weight_g} g</span>
+                      </div>
+                    )}
+                    {product.moq && (
+                      <div className="bg-white rounded-xl p-2.5 border border-blue-100/70">
+                        <span className="text-gray-400 block mb-0.5">أقل كمية طلب (MOQ)</span>
+                        <span className="font-black text-gray-800">{product.moq} {product.sell_unit || "كرتونة"}</span>
+                      </div>
+                    )}
+                    {product.printable !== null && product.printable !== undefined && (
+                      <div className="bg-white rounded-xl p-2.5 border border-blue-100/70">
+                        <span className="text-gray-400 block mb-0.5">قابلية الطباعة</span>
+                        <span className="font-black text-gray-800">{product.printable ? "متاح طباعة مخصصة" : "سادة بدون طباعة"}</span>
+                      </div>
+                    )}
+                    {product.colors && (
+                      <div className="bg-white rounded-xl p-2.5 border border-blue-100/70 col-span-2 sm:col-span-3">
+                        <span className="text-gray-400 block mb-0.5">الألوان المتاحة</span>
+                        <span className="font-bold text-gray-800">{product.colors}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ===== Compatible Containers (Reverse lookup for lids — T-10) ===== */}
+              {compatibleContainers.length > 0 && (
+                <div className="mb-6">
+                  <h3 className="text-sm font-extrabold text-gray-800 mb-3">
+                    الأكواب والعبوات المتوافقة مع هذا الغطاء
+                  </h3>
+                  <div className="grid sm:grid-cols-2 gap-2.5">
+                    {compatibleContainers.map((c) => (
+                      <Link
+                        key={c.id}
+                        to={`/products/${c.id}`}
+                        className="flex items-center gap-3.5 rounded-xl border border-gray-100 bg-white p-2.5 hover:shadow-md hover:border-brand-blue/30 hover:-translate-y-0.5 transition-all group"
+                      >
+                        {c.thumbnail ? (
+                          <div className="relative w-16 aspect-square shrink-0 rounded-lg bg-gray-50 border border-gray-100 overflow-hidden">
+                            <img src={c.thumbnail} alt={c.name} className="w-full h-full object-cover" />
+                          </div>
+                        ) : (
+                          <div className="w-16 h-16 shrink-0 flex items-center justify-center bg-gray-50 rounded-lg border border-gray-100">
+                            <span className="w-2.5 h-2.5 rounded-full bg-brand-blue" />
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <span className="font-bold text-gray-800 text-sm block truncate">{c.name}</span>
+                          {c.code && <span dir="ltr" className="text-[11px] font-mono text-gray-400">{c.code}</span>}
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {/* ===== Lids ===== */}
               {hasLids && (
@@ -809,7 +1010,7 @@ export default function ProductDetail({ popupId, isPopup = false }) {
                 )}
 
                 <motion.a
-                  href={`https://wa.me/${WHATSAPP_NUMBER}?text=${buildWhatsappMessage(product, productImages[0])}`}
+                  href={`https://wa.me/${whatsappNumber}?text=${buildWhatsappMessage(product, productImages[0], { isAluminium: false })}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   whileHover={{ scale: 1.02 }}

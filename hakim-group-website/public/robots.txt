@@ -1,0 +1,21 @@
+# ==========================================
+# Hakim Group - robots.txt
+# https://hakim-chi.vercel.app
+# ==========================================
+
+User-agent: *
+Allow: /
+
+# Private and Admin Panels
+Disallow: /admin
+Disallow: /tv
+Disallow: /tv-config
+
+# Crawl Delay (courtesy)
+Crawl-delay: 1
+
+# Host Declaration
+Host: https://hakim-chi.vercel.app
+
+# Sitemap Location
+Sitemap: https://hakim-chi.vercel.app/sitemap.xml
