@@ -512,7 +512,7 @@ exports.deleteNews = async (req, res) => {
 // ── 6. POLICIES ─────────────────────────────────────────────
 exports.getPolicies = async (req, res) => {
   try {
-    const [rows] = await db.query("SELECT * FROM policies ORDER BY policy_key ASC");
+    const [rows] = await db.query("SELECT * FROM policies WHERE policy_key <> 'cookies' ORDER BY policy_key ASC");
     res.json(rows.length ? rows : seed.SEED_POLICIES);
   } catch {
     res.json(seed.SEED_POLICIES);
@@ -521,6 +521,7 @@ exports.getPolicies = async (req, res) => {
 
 exports.getPolicy = async (req, res) => {
   try {
+    if (req.params.key === "cookies") return res.status(404).json({ error: "السياسة غير موجودة" });
     const [rows] = await db.query("SELECT * FROM policies WHERE policy_key = ? LIMIT 1", [req.params.key]);
     if (rows.length) return res.json(rows[0]);
     const fallback = seed.SEED_POLICIES.find((p) => p.policy_key === req.params.key);
@@ -536,7 +537,7 @@ exports.getPolicy = async (req, res) => {
 exports.updatePolicy = async (req, res) => {
   try {
     const key = req.params.key;
-    if (!["privacy", "terms", "refund", "cookies"].includes(key)) {
+    if (!["privacy", "terms", "refund"].includes(key)) {
       return res.status(400).json({ error: "مفتاح السياسة غير صالح." });
     }
     const { title_ar, title_en, body_ar, body_en } = req.body || {};

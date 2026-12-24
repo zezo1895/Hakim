@@ -8,7 +8,6 @@ const FALLBACK_POLICIES = [
   { policy_key: "privacy", title_ar: "سياسة الخصوصية", body_ar: "تلتزم مجموعة حكيم الصناعية بحماية خصوصية بيانات عملائنا وزوار موقعنا. تُستخدم بيانات التواصل وطلبات التسعير فقط للرد على استفساراتكم." },
   { policy_key: "terms", title_ar: "الشروط والأحكام", body_ar: "تخضع جميع طلبات التوريد والتصنيع المخصص للكميات والأسعار المتفق عليها في عرض السعر الرسمي الصادر عن إدارة المبيعات." },
   { policy_key: "refund", title_ar: "سياسة الاستبدال والاسترجاع", body_ar: "يحق للعميل فحص الطلبية عند الاستلام وإبلاغ إدارة خدمة العملاء عن أي عيوب تصنيع خلال 7 أيام عمل." },
-  { policy_key: "cookies", title_ar: "سياسة ملفات الارتباط (Cookies)", body_ar: "يستخدم الموقع ذاكرة المتصفح المحلية لحفظ سلة طلب التسعير وتفضيلات الفلاتر لتحسين تجربة التصفح." },
 ];
 
 export default function Policies() {
@@ -17,7 +16,7 @@ export default function Policies() {
   useEffect(() => {
     fetch(`${API_URL}/policies`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (Array.isArray(d) && d.length > 0) setPolicies(d); })
+      .then((d) => { if (Array.isArray(d) && d.length > 0) setPolicies(d.filter((p) => p.policy_key !== "cookies")); })
       .catch(() => {});
   }, []);
 
@@ -32,12 +31,12 @@ export default function Policies() {
     <div dir="rtl" className="pt-20 min-h-screen bg-slate-50">
       <Helmet>
         <title>السياسات القانونية | مجموعة حكيم الصناعية</title>
-        <meta name="description" content="سياسة الخصوصية، الشروط والأحكام، سياسة الاستبدال والاسترجاع، وسياسة ملفات الارتباط لمجموعة حكيم الصناعية." />
+        <meta name="description" content="سياسة الخصوصية، الشروط والأحكام، وسياسة الاستبدال والاسترجاع لمجموعة حكيم الصناعية." />
       </Helmet>
 
       <section className="bg-brand-blue text-white py-14 px-4 text-center">
         <h1 className="text-3xl font-black mb-2">السياسات القانونية</h1>
-        <p className="text-blue-200 text-sm">الخصوصية، الشروط والأحكام، الاسترجاع، وملفات الارتباط.</p>
+        <p className="text-blue-200 text-sm">الخصوصية، الشروط والأحكام، والاستبدال والاسترجاع.</p>
       </section>
 
       <div className="max-w-4xl mx-auto px-4 py-12 space-y-6">

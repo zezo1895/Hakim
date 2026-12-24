@@ -384,25 +384,40 @@ async function runAutoMigrations(conn = null) {
       const crypto = require("crypto");
       const seed = require("./phase3SeedData");
 
-      const [[{ c: bCount }]] = await connection.query("SELECT COUNT(*) AS c FROM branches");
-      if (bCount === 0) {
-        for (const b of seed.SEED_BRANCHES) {
-          await connection.query(
-            `INSERT IGNORE INTO branches (id, code, type, name_ar, name_en, city_ar, city_en, governorate, address_ar, address_en, sectors_json, hours, mobile, landline, lat, lng, google_maps_url, is_published, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-            [
-              crypto.randomUUID(), b.code, b.type, b.name_ar, b.name_en || null,
-              b.city_ar || null, b.city_en || null, b.governorate || null,
-              b.address_ar, b.address_en || null, JSON.stringify(b.sectors || ["packaging"]),
-              b.hours || null, b.mobile || null, b.landline || null,
-              b.lat ?? null, b.lng ?? null,
-              b.lat != null && b.lng != null ? `https://maps.google.com/?q=${b.lat},${b.lng}` : null,
-              b.sort_order || 0,
-            ]
+      let backfilledBranches = 0;
+      let addedBranches = 0;
+      for (const b of seed.SEED_BRANCHES) {
+        const mapsUrl =
+          b.google_maps_url ||
+          (b.lat != null && b.lng != null ? `https://maps.google.com/?q=${b.lat},${b.lng}` : null);
+        const [ins] = await connection.query(
+          `INSERT IGNORE INTO branches (id, code, type, name_ar, name_en, city_ar, city_en, governorate, address_ar, address_en, sectors_json, hours, mobile, landline, lat, lng, google_maps_url, is_published, sort_order)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+          [
+            crypto.randomUUID(), b.code, b.type, b.name_ar, b.name_en || null,
+            b.city_ar || null, b.city_en || null, b.governorate || null,
+            b.address_ar, b.address_en || null, JSON.stringify(b.sectors || ["packaging"]),
+            b.hours || null, b.mobile || null, b.landline || null,
+            b.lat ?? null, b.lng ?? null, mapsUrl, b.sort_order || 0,
+          ]
+        );
+        if (ins && ins.affectedRows > 0) {
+          addedBranches++;
+        } else if (b.lat != null || b.lng != null || mapsUrl || b.mobile) {
+          const [upd] = await connection.query(
+            `UPDATE branches
+             SET lat = COALESCE(lat, ?),
+                 lng = COALESCE(lng, ?),
+                 google_maps_url = COALESCE(google_maps_url, ?),
+                 mobile = COALESCE(mobile, ?)
+             WHERE code = ? AND (lat IS NULL OR lng IS NULL OR google_maps_url IS NULL OR mobile IS NULL)`,
+            [b.lat ?? null, b.lng ?? null, mapsUrl, b.mobile || null, b.code]
           );
+          if (upd && upd.affectedRows > 0) backfilledBranches++;
         }
-        log.push(`Seeded ${seed.SEED_BRANCHES.length} branches/factories`);
       }
+      if (addedBranches > 0) log.push(`Seeded ${addedBranches} missing branches/factories`);
+      if (backfilledBranches > 0) log.push(`Backfilled GPS/links/mobile for ${backfilledBranches} branches`);
 
       const [[{ c: certCount }]] = await connection.query("SELECT COUNT(*) AS c FROM certificates");
       if (certCount === 0) {
@@ -440,11 +455,22 @@ async function runAutoMigrations(conn = null) {
         for (const cli of seed.SEED_CLIENTS) {
           await connection.query(
             `INSERT IGNORE INTO clients (id, name, logo_url, sector, is_published, sort_order)
-             VALUES (?, ?, NULL, ?, 1, ?)`,
-            [crypto.randomUUID(), cli.name, cli.sector, cli.sort_order]
+             VALUES (?, ?, ?, ?, 1, ?)`,
+            [crypto.randomUUID(), cli.name, cli.logo_url || null, cli.sector, cli.sort_order]
           );
         }
         log.push(`Seeded ${seed.SEED_CLIENTS.length} clients`);
+      } else {
+        let backfilledClients = 0;
+        for (const cli of seed.SEED_CLIENTS) {
+          if (!cli.logo_url) continue;
+          const [upd] = await connection.query(
+            `UPDATE clients SET logo_url = ? WHERE name = ? AND (logo_url IS NULL OR logo_url = '')`,
+            [cli.logo_url, cli.name]
+          );
+          if (upd && upd.affectedRows > 0) backfilledClients++;
+        }
+        if (backfilledClients > 0) log.push(`Backfilled logos for ${backfilledClients} clients`);
       }
 
       const [[{ c: nCount }]] = await connection.query("SELECT COUNT(*) AS c FROM news");
@@ -462,6 +488,7 @@ async function runAutoMigrations(conn = null) {
         log.push(`Seeded ${seed.SEED_NEWS.length} news articles`);
       }
 
+      await connection.query("DELETE FROM policies WHERE policy_key = 'cookies'");
       const [[{ c: pCount }]] = await connection.query("SELECT COUNT(*) AS c FROM policies");
       if (pCount === 0) {
         for (const pol of seed.SEED_POLICIES) {

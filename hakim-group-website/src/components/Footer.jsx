@@ -198,7 +198,6 @@ export default function Footer() {
             <Link to="/policies#privacy" className="hover:text-brand-blue transition-colors">الخصوصية</Link>
             <Link to="/policies#terms" className="hover:text-brand-blue transition-colors">الشروط والأحكام</Link>
             <Link to="/policies#refund" className="hover:text-brand-blue transition-colors">الاسترجاع</Link>
-            <Link to="/policies#cookies" className="hover:text-brand-blue transition-colors">الكوكيز</Link>
           </div>
         </div>
 
